@@ -555,6 +555,7 @@ document.addEventListener('keydown', function(event) {
 function saUiSnapshot() {
   return {
     screen: (document.querySelector('.screen.active') || {}).id || 'screen-home',
+    vacancyFolder: document.getElementById('screen-allvacancies') && document.getElementById('screen-allvacancies').classList.contains('active') ? (allVacanciesFolder || null) : null,
     sheets: Array.prototype.map.call(document.querySelectorAll('.sheet-scrim.open'), function(el) { return el.id; }),
     menu: !!document.querySelector('.site-menu-drawer.is-open'),
     cards: Array.prototype.map.call(document.querySelectorAll('.vac-card.open,.hub-card.open,.branch-block.open,.contact-card.open'), function(el) { return el.id; })
@@ -571,6 +572,10 @@ function saRestoreSnapshot(snapshot) {
   document.querySelectorAll('.screen').forEach(function(el) { el.classList.remove('active'); });
   var screen = document.getElementById(snapshot.screen || 'screen-home');
   if (screen) screen.classList.add('active');
+  if (snapshot.screen === 'screen-allvacancies') {
+    allVacanciesFolder = snapshot.vacancyFolder || null;
+    if (typeof window.renderAllVacanciesList === 'function') window.renderAllVacanciesList();
+  }
   (snapshot.sheets || []).forEach(function(id) {
     var sheet = document.getElementById(id);
     if (sheet) sheet.classList.add('open');
@@ -602,11 +607,19 @@ function saRestoreSnapshot(snapshot) {
     previousKey = nextKey;
     // Opening a sheet/menu or moving to another screen is a new native-style
     // navigation step. Closing is left alone so Cancel buttons stay instant.
-    var opened = next.sheets.length > previous.sheets.length || next.cards.length > previous.cards.length || next.menu || next.screen !== previous.screen;
-    if (opened) window.history.pushState({ saUi: true, saSnapshot: next }, document.title, window.location.href);
+    var openingVacancyFolder = next.screen === 'screen-allvacancies' && !!next.vacancyFolder && next.vacancyFolder !== previous.vacancyFolder;
+    var opened = next.sheets.length > previous.sheets.length || next.cards.length > previous.cards.length || next.menu || next.screen !== previous.screen || openingVacancyFolder;
+    if (opened) {
+      var state = { saUi: true, saSnapshot: next };
+      if (openingVacancyFolder) state.saParentSnapshot = previous;
+      window.history.pushState(state, document.title, window.location.href);
+    }
   }
+  window.addEventListener('sa-ui-history-sync', syncUiHistory);
   var observer = new MutationObserver(function() { clearTimeout(syncTimer); syncTimer = setTimeout(syncUiHistory, 0); });
   observer.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class', 'hidden'] });
+  var vacancyList = document.getElementById('allvacancies-list');
+  if (vacancyList) observer.observe(vacancyList, { childList: true });
   setTimeout(function() { ready = true; previousKey = saUiSnapshotKey(saUiSnapshot()); }, 0);
   window.addEventListener('popstate', function(event) {
     if (!event.state || !event.state.saUi) {
@@ -1581,8 +1594,17 @@ export var allVacanciesFolder = null;
 export var vacancyFolderDisplayLimit = 30;
 export var vacancyFolderDisplayKey = '';
 export function handleVacanciesBack() {
-  if (allVacanciesFolder) closeVacancyFolder();
-  else goBackFromDirectory();
+  if (allVacanciesFolder) {
+    var historyState = window.history && window.history.state;
+    var snapshot = historyState && historyState.saUi && historyState.saSnapshot;
+    var parent = historyState && historyState.saUi && historyState.saParentSnapshot;
+    if (snapshot && snapshot.screen === 'screen-allvacancies' && snapshot.vacancyFolder === allVacanciesFolder &&
+        !(snapshot.cards || []).length && parent && parent.screen === 'screen-allvacancies' && !parent.vacancyFolder) {
+      window.history.back();
+      return;
+    }
+    closeVacancyFolder();
+  } else goBackFromDirectory();
 }
 /* Numbered pagination bar shared by the General / Agency / dedicated-source
    vacancy folders. gotoFn is the name of a global function accepting a
@@ -1671,10 +1693,12 @@ export function vacancyLoadingMarkup() {
     sk + sk + sk + '<p class="vac-slow-note" role="status">Still loading — this is taking longer than usual. Hang tight, we\'ll retry automatically.</p>';
 }
 export function openVacancyFolder(type) {
-  // Source cards live on Home, so explicitly open the vacancy screen before
-  // applying the selected source. Previously the filter state changed while
-  // Home remained active, making the tap appear to do nothing.
+  // Add the vacancy overview to history before opening a folder so device Back
+  // and the in-app arrow both return to the folder picker, wherever it opened.
+  var vacancyScreen = document.getElementById('screen-allvacancies');
+  var alreadyOnOverview = vacancyScreen && vacancyScreen.classList.contains('active') && !allVacanciesFolder;
   showAllVacancies('home');
+  if (!alreadyOnOverview) window.dispatchEvent(new Event('sa-ui-history-sync'));
   allVacanciesFolder = type;
   try { prefetchVacancyFolder(type); } catch (e) {}
   vacancyFolderDisplayLimit = 30;
