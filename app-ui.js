@@ -2036,14 +2036,14 @@ export function renderAllVacanciesList() {
       return count + ' vacanc' + (count === 1 ? 'y' : 'ies');
     };
     var sourceCards = [
-      { type:'general', label:'General Vacancies', short:'General', count:generalCount, icon:'⌕' },
-      { type:'agency', label:'Agency Vacancies', short:'Agency', count:agencyCount, icon:'▦' },
-      { type:'retail', label:'Retail Vacancies', short:'Retail', count:retailCount, icon:'▤' },
-      { type:'himalayas', label:'Himalayas Remote', short:'Himalayas', count:himalayasCount, icon:'↗' },
-      { type:'adzuna', label:'Adzuna Vacancies', short:'Adzuna', count:adzunaCount, icon:'A' },
-      { type:'bizcommunity', label:'Bizcommunity Jobs', short:'Bizcommunity', count:bizcommunityCount, icon:'B' },
+      { type:'general', label:'General vacancies', short:'General', count:generalCount, icon:'⌕' },
+      { type:'agency', label:'Agency vacancies', short:'Agency', count:agencyCount, icon:'▦' },
+      { type:'retail', label:'Retail vacancies', short:'Retail', count:retailCount, icon:'▤' },
+      { type:'himalayas', label:'Himalayas remote jobs', short:'Himalayas', count:himalayasCount, icon:'↗' },
+      { type:'adzuna', label:'Adzuna vacancies', short:'Adzuna', count:adzunaCount, icon:'A' },
+      { type:'bizcommunity', label:'Bizcommunity jobs', short:'Bizcommunity', count:bizcommunityCount, icon:'B' },
       { type:'remotive', label:'Remote jobs', short:'Remote', count:remotiveCount, icon:'↗' },
-      { type:'ats', label:'ATS Jobs', short:'ATS', count:atsCount, icon:'⇄' }
+      { type:'ats', label:'ATS jobs', short:'ATS', count:atsCount, icon:'⇄' }
     ];
     // Keep Remote jobs immediately discoverable instead of placing it beyond
     // the horizontal category rail based on its current listing count.
@@ -2072,7 +2072,7 @@ export function renderAllVacanciesList() {
       '<section class="vacancy-categories-card career-source-grid" aria-labelledby="vacancy-categories-title">' +
         '<div class="vacancy-categories-heading">' +
           '<span class="vacancy-categories-heading-icon" aria-hidden="true">' + VAC_ICONS.briefcase + '</span>' +
-          '<h2 id="vacancy-categories-title">Vacancy Categories</h2>' +
+          '<h2 id="vacancy-categories-title">Vacancy categories</h2>' +
         '</div>' +
         remoteFeature +
         '<div class="vacancy-categories-list vacancy-swipe-rail" tabindex="0" aria-label="Vacancy categories, swipe left or right">' + sourceCards.map(sourceRow).join('') + '</div>' +
@@ -2083,7 +2083,7 @@ export function renderAllVacanciesList() {
         '<span class="vac-cat-row-left"><span class="vac-cat-icon" aria-hidden="true">' + group.icon + '</span><span class="vac-cat-label">' + escapeHtml(group.label) + '</span></span>' +
         '<span class="vac-cat-count">' + (professionCountsLoaded ? folderCountLabel(count) : 'Loading…') + '</span><span class="vac-cat-chevron" aria-hidden="true">' + ICON_CHEVRON + '</span></button>';
     }).join('');
-    var professionRail = '<section class="vacancy-categories-card career-source-grid" aria-labelledby="vacancy-professions-title"><div class="vacancy-categories-heading"><span class="vacancy-categories-heading-icon" aria-hidden="true">⚙</span><h2 id="vacancy-professions-title">Browse by Profession</h2></div><div class="vacancy-categories-list vacancy-swipe-rail" tabindex="0" aria-label="Vacancy profession groups">' + professionCards + '</div></section>';
+    var professionRail = '<section class="vacancy-categories-card career-source-grid" aria-labelledby="vacancy-professions-title"><div class="vacancy-categories-heading"><span class="vacancy-categories-heading-icon" aria-hidden="true">⚙</span><h2 id="vacancy-professions-title">Browse by profession</h2></div><div class="vacancy-categories-list vacancy-swipe-rail" tabindex="0" aria-label="Vacancy profession groups">' + professionCards + '</div></section>';
     var publicCategories = [
       ['government', 'Government', 'Public-sector roles'],
       ['learnership', 'Learnerships', 'Training opportunities'],
@@ -2119,7 +2119,7 @@ export function renderAllVacanciesList() {
       '</div></section>';
     el.innerHTML = sourceRail + professionRail +
       overviewFilters +
-      '<div class="vacancy-browse-heading"><h2>Browse Vacancies</h2></div>' +
+      '<div class="vacancy-browse-heading"><h2>Browse vacancies</h2></div>' +
       categoryRail;
     return;
   }

@@ -12,7 +12,7 @@
   var DAY = 864e5;
   var S = { sort: 'newest', fresh: false, salary: false };
 
-  var LABELS = { general: 'General', agency: 'Agency', ats: 'ATS', retail: 'Retail', himalayas: 'Himalayas Remote', adzuna: 'Adzuna', bizcommunity: 'Bizcommunity', remotive: 'Remote jobs' };
+  var LABELS = { general: 'General vacancies', agency: 'Agency vacancies', ats: 'ATS jobs', retail: 'Retail vacancies', himalayas: 'Himalayas remote jobs', adzuna: 'Adzuna vacancies', bizcommunity: 'Bizcommunity jobs', remotive: 'Remote jobs' };
   var SRC_ICON = { general: '⌕', agency: '▦', ats: '⇄', retail: '▤', himalayas: '↗', adzuna: 'A', bizcommunity: 'B', remotive: '↗' };
   var I = {
     pin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-5.3-7-11a7 7 0 0 1 14 0c0 5.7-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>',
@@ -294,6 +294,9 @@
     };
   }
   window.vacancySourceSummary = sourceSummary;
+  function sectionHeading(id, label) {
+    return '<div class="vx-section-heading"><h2 id="' + esc(id) + '">' + esc(label) + '</h2></div>';
+  }
   var professionLiveStarted = false;
   function ensureProfessionCounts() {
     if (professionLiveStarted || typeof window.fetchVacancyPageFromWorker !== 'function') return;
@@ -330,19 +333,19 @@
     var html = '';
     if (searching) html += '<p class="vx-search-note" role="status">Showing loaded matches. Choose a source above to browse more.</p>';
     var fmt = function (n) { return window.formatCompactCount ? window.formatCompactCount(n) : Number(n).toLocaleString(); };
-    var sourcesMarkup = '<section class="vx-block vx-source-section" aria-labelledby="vx-sources-title"><h2 class="sr-only" id="vx-sources-title">Browse jobs by source</h2><div class="vx-src-row" role="group" aria-label="Browse jobs by source">' +
+    var sourcesMarkup = '<section class="vx-block vx-source-section" aria-labelledby="vx-sources-title">' + sectionHeading('vx-sources-title', 'Browse by source') + '<div class="vx-src-row" role="group" aria-label="Browse jobs by source">' +
       order.map(function (t) { return '<button type="button" class="vx-src" data-open="' + t + '"><span class="vx-src-ic" aria-hidden="true">' + SRC_ICON[t] + '</span>' + esc(LABELS[t]) + '<small>' + (ready ? fmt(counts[t]) : '…') + '</small></button>'; }).join('') + '</div></section>';
     var professionGroups = window.saProfessionGroups || [];
     var professionCounts = window.dedicatedVacancyCounts || {};
-    var professionMarkup = '<section class="vx-block vx-profession-section" aria-labelledby="vx-professions-title"><h2 id="vx-professions-title">Browse by Profession</h2><div class="vx-src-row vx-profession-row" role="group" aria-label="Browse jobs by profession">' +
+    var professionMarkup = '<section class="vx-block vx-profession-section" aria-labelledby="vx-professions-title">' + sectionHeading('vx-professions-title', 'Browse by profession') + '<div class="vx-src-row vx-profession-row" role="group" aria-label="Browse jobs by profession">' +
       professionGroups.map(function (group) { return '<button type="button" class="vx-src vx-profession-src" data-open="profession:' + esc(group.key) + '"><span class="vx-src-ic" aria-hidden="true">' + esc(group.icon || '•') + '</span>' + esc(group.label) + '<small>' + (typeof professionCounts[group.key] === 'number' ? fmt(professionCounts[group.key]) : '…') + '</small></button>'; }).join('') +
       '</div></section>';
-    var rolesMarkup = '<section class="vx-block vx-available-roles" aria-labelledby="vx-available-roles-title"><h2 class="sr-only" id="vx-available-roles-title">Available roles</h2>' +
+    var rolesMarkup = '<section class="vx-block vx-available-roles" aria-labelledby="vx-available-roles-title">' + sectionHeading('vx-available-roles-title', 'Available vacancies') +
       '<div class="vx-feed"><div class="vx-list-slot" aria-live="polite" style="display:contents">' + (vacancyOverviewLoading ? '<div class="empty-state"><p>Loading matching vacancies…</p></div>' :
-        list.length ? list.slice(0, 24).map(function (v) { return card(v, agencyOf(v)); }).join('') : '<div class="empty-state"><h3>No roles match yet</h3><p>Try widening your filters or choose another source above.</p></div>') + '</div></div></section>';
+        list.length ? list.slice(0, 24).map(function (v) { return card(v, agencyOf(v)); }).join('') : '<div class="empty-state"><h3>No vacancies match yet</h3><p>Try widening your filters or choose another source above.</p></div>') + '</div></div></section>';
     html += sourcesMarkup + professionMarkup + rolesMarkup;
     el.innerHTML = '<div class="vx-block" style="display:contents">' + html + '</div>';
-    var rc = $('allvacancies-result-count'); if (rc) rc.textContent = searching ? list.length + ' match' + (list.length === 1 ? '' : 'es') + ' in loaded roles' : Math.min(list.length, 24).toLocaleString() + ' roles shown';
+    var rc = $('allvacancies-result-count'); if (rc) rc.textContent = searching ? list.length + ' match' + (list.length === 1 ? '' : 'es') + ' in loaded vacancies' : Math.min(list.length, 24).toLocaleString() + ' vacancies shown';
   }
 
   /* ---------- folder post-processing (works after async page loads too) ---------- */

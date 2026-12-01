@@ -57,14 +57,16 @@ test('vacancy overview shows all eight sources (incl. ATS and Remote jobs) befor
   const end = vacancyRendererSrc.indexOf('/* ---------- folder post-processing', start);
   const overview = vacancyRendererSrc.slice(start, end);
   const sourcesAt = overview.indexOf('vx-source-section');
+  const professionsAt = overview.indexOf('vx-profession-section');
   const rolesAt = overview.indexOf('vx-available-roles');
-  assert.ok(rolesAt >= 0 && sourcesAt >= 0, 'the overview must contain the source grid and available roles');
-  assert.match(overview, /html \+= sourcesMarkup \+ rolesMarkup;/, 'the six source tiles must be rendered before available roles');
+  assert.ok(rolesAt > professionsAt && professionsAt > sourcesAt, 'the overview must contain source, profession, and vacancy sections in order');
+  assert.match(overview, /html \+= sourcesMarkup \+ professionMarkup \+ rolesMarkup;/, 'source and profession groups must render before available vacancies');
   assert.match(overview, /window\.ensureRetailPriorityVacancies\(\)/, 'the overview must load retail rows for prioritization');
   assert.match(overview, /isRetailPriorityVacancy/, 'retail roles must be sorted ahead of other roles');
   assert.match(vacancyRendererSrc, /window\.retailPriorityPreviewRows/);
-  assert.match(overview, /Browse jobs by source/);
-  assert.match(overview, /Available roles/);
+  assert.match(overview, /Browse by source/);
+  assert.match(overview, /Browse by profession/);
+  assert.match(overview, /Available vacancies/);
   assert.match(overview, /list\.slice\(0, 24\)\.map\(function \(v\) \{ return card\(v, agencyOf\(v\)\); \}\)/, 'available vacancy cards must remain visible in the first overview section');
   assert.doesNotMatch(overview, /Featured vacancies|vx-rail/, 'the vacancy overview must not render a featured rail');
 
@@ -73,8 +75,8 @@ test('vacancy overview shows all eight sources (incl. ATS and Remote jobs) befor
   assert.doesNotMatch(vacancyRendererSrc, /class="vx-preview"|class="vx-inline-apply"|Popular categories/, 'cards stay minimal and the overview has no categories block');
   assert.match(sharedCss, /#screen-allagencies #allagencies-list \.hub-summary/, 'agency typography and spacing should be scoped to the agency directory');
   assert.match(indexSrc, /styles\.css\?v=[^"]+/, 'the shared stylesheet cache key must be refreshed');
-  assert.match(indexSrc, /vacancy-v2\.css\?v=vx-clean-3/, 'the vacancy stylesheet cache key must be refreshed');
-  assert.match(indexSrc, /app-vacancy-v2\.js\?v=vx-clean-4/, 'the vacancy renderer cache key must be refreshed');
+  assert.match(indexSrc, /vacancy-v2\.css\?v=vx-section-style-1/, 'the vacancy stylesheet cache key must be refreshed');
+  assert.match(indexSrc, /app-vacancy-v2\.js\?v=vx-section-style-1/, 'the vacancy renderer cache key must be refreshed');
   assert.match(indexSrc, /app-alerts\.js\?v=al-8/, 'the saved-search and application-confirmation script cache key must be refreshed');
   assert.match(vacancyCss, /\.vx-head\{flex:1 1 auto;min-width:0;min-height:0;height:auto/, 'vacancy rows should size to their content rather than reserve a tall blank area');
   assert.match(vacancyCss, /\.vx-card-meta\{display:flex;flex-wrap:wrap/, 'vacancy metadata should scan as a compact inline row');

@@ -79,8 +79,8 @@ test('vacancy cards expose a local open and close toggle', () => {
   assert.match(cards, /window\.closeVac = function\(target\)/);
   assert.match(cards, /scrollIntoView\(\{ block: 'nearest'/);
 });
-test('vacancy overview uses six square source tiles in a fixed grid', () => {
-  for (const source of ['General Vacancies', 'Agency Vacancies', 'Retail Vacancies', 'Himalayas Remote', 'Adzuna Vacancies', 'Bizcommunity Jobs']) {
+test('vacancy overview uses consistent sentence-case source labels', () => {
+  for (const source of ['General vacancies', 'Agency vacancies', 'Retail vacancies', 'Himalayas remote jobs', 'Adzuna vacancies', 'Bizcommunity jobs']) {
     assert.match(appUi, new RegExp(source.replace(/[&]/g, '&amp;')));
   }
   assert.match(appUi, /career-source-grid/);

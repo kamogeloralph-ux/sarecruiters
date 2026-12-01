@@ -121,13 +121,15 @@ test('the homepage shows a slim source chip row, then top jobs, then the latest 
   assert.match(ui, /\(rows \|\| \[\]\)\.slice\(0, 5\)/, 'the home feed shows only the five latest roles');
   const overview = vacancyV2.slice(vacancyV2.indexOf('function renderOverview()'), vacancyV2.indexOf('/* ---------- folder post-processing'));
   const sourcesPosition = overview.indexOf('vx-source-section');
+  const professionsPosition = overview.indexOf('vx-profession-section');
   const rolesPosition = overview.indexOf('vx-available-roles');
-  assert.ok(rolesPosition >= 0 && sourcesPosition >= 0, 'the vacancy overview must render both source cards and roles');
-  assert.match(overview, /html \+= sourcesMarkup \+ rolesMarkup;/, 'all six sources must appear before available roles');
+  assert.ok(rolesPosition > professionsPosition && professionsPosition > sourcesPosition, 'the vacancy overview must render sources, professions, and vacancies in order');
+  assert.match(overview, /html \+= sourcesMarkup \+ professionMarkup \+ rolesMarkup;/, 'all source and profession choices must appear before available vacancies');
   assert.match(vacancyV2, /window\.retailPriorityPreviewRows/);
   assert.match(overview, /isRetailPriorityVacancy/);
-  assert.match(overview, /Browse jobs by source/);
-  assert.match(overview, /Available roles/);
+  assert.match(overview, /Browse by source/);
+  assert.match(overview, /Browse by profession/);
+  assert.match(overview, /Available vacancies/);
   assert.doesNotMatch(overview, /Featured vacancies|vx-rail/);
 });
 
@@ -152,7 +154,7 @@ test('home latest roles reuse the shared vacancy card and the existing exact-vac
   assert.match(ui, /openHomeWeeklyVacancy\(/);
   assert.match(vacancyV2, /if \(o\.homePreview\)/);
   assert.match(vacancyV2, /class="home-vacancy-apply"/);
-  assert.match(html, /app-vacancy-v2\.js\?v=vx-clean-4/);
+  assert.match(html, /app-vacancy-v2\.js\?v=vx-section-style-1/);
   assert.match(cards, /if \(typeof renderHomeFeed === 'function'\) \{\s*renderHomeFeed\(\);\s*return;/);
   assert.match(ui, /onclick="openCvBoxApplication\(\)">Upload a CV/);
   assert.ok(ui.includes('Browse CV Box'));
