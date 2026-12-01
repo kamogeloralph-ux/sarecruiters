@@ -60,7 +60,8 @@
     var employer = v.employer_id ? (employersCache.find(function (e) { return e.id === v.employer_id; }) || null) : null;
     var org = employer ? (employer.name || 'Employer') : isGeneral ? (v.company || 'General vacancy') : (agency.name || v.company || '');
     var src = srcOf(v), verified = (employer && employer.verified) || (!employer && !isGeneral && agency.verified);
-    var photo = employer && employer.photo || (isGeneral && v.company_photo) || (!employer && !isGeneral && agency.photo) || '';
+    var resolvedPhoto = typeof window.getVacancyBrandPhoto === 'function' ? window.getVacancyBrandPhoto(v, agency) : '';
+    var photo = resolvedPhoto || employer && employer.photo || (isGeneral && v.company_photo) || (!employer && !isGeneral && agency.photo) || '';
     var logo = photo
       ? '<div class="vx-logo"><img src="' + esc(photo) + '" alt="" loading="lazy" decoding="async" width="52" height="52" onerror="this.remove()"></div>'
       : '<div class="vx-logo ' + vacGradFor(org) + '">' + esc(initials(org)) + '</div>';

@@ -13,6 +13,7 @@ import { agenciesCache, analyticsSessionId, branchesCache, employersCache, escap
 import { branchesFor, isVacancyExpired, renderHouseAdSlots, vacanciesFor, vacanciesForEmployer, vacancyScreenStateMarkup } from './app-data.js';
 import { closeSheet } from './app-sheets.js';
 import { homeSourceVacancies, renderHomeFeed, showAllVacancies, showToast, syncPreciseLocationChip } from './app-ui.js';
+import { resolveVacancyProfile } from './app-company-identity.mjs';
 
 
 // ===== Shared verified badge (one look for every section) =====
@@ -590,6 +591,11 @@ window.handleSearchScreen = function(val) {
   el.innerHTML = html;
 };
 
+export function getVacancyBrandPhoto(v, agency) {
+  var match = resolveVacancyProfile(v, agenciesCache, employersCache, agency);
+  return match && match.photo || '';
+}
+
 export function vacancyCard(v, agency, options) {
   options = options || {};
   var key = v.id;
@@ -607,8 +613,11 @@ export function vacancyCard(v, agency, options) {
   var verifiedCheck = options.hideBadges ? '' : (((isEmployerPost && employer.verified) || (!isEmployerPost && !isGeneral && agency && agency.verified)) ? '' + verifiedBadge('' + (isEmployerPost ? 'Verified employer' : 'Verified agency') + '') + '' : '');
 
   /* Logo tile: employer/agency photo -> img; else company/agency initials on a gradient */
+  var profilePhoto = getVacancyBrandPhoto(v, agency);
   var logo;
-  if (isEmployerPost && employer.photo) {
+  if (profilePhoto) {
+    logo = '<div class="vac-logo"><img src="' + escapeHtml(profilePhoto) + '" alt="" loading="lazy" decoding="async" width="46" height="46" onerror="this.style.display=\'none\'"></div>';
+  } else if (isEmployerPost && employer.photo) {
     logo = '<div class="vac-logo"><img src="' + escapeHtml(employer.photo) + '" alt="" loading="lazy" decoding="async" width="46" height="46" onerror="this.style.display=\'none\'"></div>';
   } else if (isGeneral && v.company_photo) {
     logo = '<div class="vac-logo"><img src="' + escapeHtml(v.company_photo) + '" alt="" loading="lazy" decoding="async" width="46" height="46" onerror="this.style.display=\'none\'"></div>';
@@ -927,6 +936,7 @@ Object.assign(window, {
   homeFeedIndustry,
   homeFeedJobs,
   filterAndRenderCached,
+  getVacancyBrandPhoto,
   vacancyCard,
   timeAgo,
   shortLocation,
