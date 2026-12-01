@@ -6,6 +6,7 @@ import { handleAiRequest, readPosterCached, runAiMaintenance } from "./ai-routes
 import { adzunaSearchResponse } from "./adzuna.js";
 import { putCached } from "./ai.js";
 import { publishTipchatVacancyRoundup } from "./tipchat-publisher.js";
+import { classifyProfession, professionCounts } from "../profession-taxonomy.js";
 var __defProp = Object.defineProperty;
 var __name = (target, value) => __defProp(target, "name", { value, configurable: true });
 
@@ -815,7 +816,8 @@ async function buildPublicVacancySnapshot(env) {
     // admin use the same conservative rule for dates they cannot parse.
     return Number.isNaN(parsed) || parsed >= startOfToday;
   });
-  return { generated_at: new Date().toISOString(), vacancies: live };
+  const vacancies = live.map((row) => ({ ...row, profession_group: classifyProfession(row) }));
+  return { generated_at: new Date().toISOString(), vacancies, profession_counts: professionCounts(vacancies) };
 }
 __name(buildPublicVacancySnapshot, "buildPublicVacancySnapshot");
 async function buildPublicVacancySnapshotFromSupabase(env) {
@@ -851,7 +853,8 @@ async function buildPublicVacancySnapshotFromSupabase(env) {
     console.warn("Could not load ATS vacancies for public snapshot", e);
   }
   const seen = new Set((live || []).map((row) => String(row.id)));
-  return { generated_at: new Date().toISOString(), vacancies: [...(live || []), ...atsRows.filter((row) => !seen.has(String(row.id))) ] };
+  const vacancies = [...(live || []), ...atsRows.filter((row) => !seen.has(String(row.id)))].map((row) => ({ ...row, profession_group: classifyProfession(row) }));
+  return { generated_at: new Date().toISOString(), vacancies, profession_counts: professionCounts(vacancies) };
 }
 __name(buildPublicVacancySnapshotFromSupabase, "buildPublicVacancySnapshotFromSupabase");
 var STARTUP_VACANCY_PAGE_SIZE = 1e3;
@@ -2449,6 +2452,7 @@ async function vacanciesResponse(request, env, ctx, origin) {
   const q = String(url.searchParams.get("q") || "").trim().slice(0, 120);
   const location = String(url.searchParams.get("location") || "").trim().slice(0, 120);
   const source = String(url.searchParams.get("source") || "").trim().slice(0, 240);
+  const profession = String(url.searchParams.get("profession") || "").trim().slice(0, 80);
   const scope = String(url.searchParams.get("scope") || "").trim();
   const remote = String(url.searchParams.get("remote") || "").trim().slice(0, 30);
   const experience = String(url.searchParams.get("experience") || "").trim().slice(0, 60);
@@ -2495,6 +2499,7 @@ async function vacanciesResponse(request, env, ctx, origin) {
     const todayIso = new Date().toISOString().slice(0, 10);
     const qLower = q.toLowerCase();
     const locationLower = location.toLowerCase();
+    const professionLower = profession.toLowerCase();
     return (allRows || []).filter((row) => {
       const closingDate = publicClosingDate(row.closing_date);
       // Free-text values such as "ASAP" or "Open until filled" are not expiry dates.
@@ -2503,6 +2508,7 @@ async function vacanciesResponse(request, env, ctx, origin) {
       if (locationLower && !String(row.location || "").toLowerCase().includes(locationLower)) return false;
       if (remote && String(row.remote || "") !== remote) return false;
       if (experience && String(row.experience_level || "") !== experience) return false;
+      if (professionLower && String(row.profession_group || classifyProfession(row)).toLowerCase() !== professionLower) return false;
       const sourceType = String(row.source_type || "").toLowerCase();
       const isGenericAts = sourceType === "ats";
       // Only rows that belong to a folder with its own card are "dedicated". ATS board feeds
@@ -2564,6 +2570,7 @@ async function vacanciesResponse(request, env, ctx, origin) {
     total: rows.length,
     scope: scope || null,
     generated_at: snapshot.generated_at || null,
+    profession_counts: snapshot.profession_counts || professionCounts(snapshot.vacancies || []),
     data_version: Number(snapshot?.data_version) || 0
   }, 200, origin);
   // Keep pages aligned with the latest R2 publication. A long edge TTL can

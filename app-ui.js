@@ -10,11 +10,12 @@
  */
 
 import { R2_WORKER_URL, VAC_PAGE_SIZE, agenciesCache, agencyFolderDisplayPage, branchesCache, dedicatedVacancyCounts, dedicatedVacancyCountsLoaded, dedicatedVacancyDisplayPage, dedicatedVacancyError, dedicatedVacancyFolder, dedicatedVacancyHasMore, dedicatedVacancyLoading, dedicatedVacancyPage, dedicatedVacancyPageSize, dedicatedVacancyQueryKey, dedicatedVacancyRequestId, dedicatedVacancyRows, employerManagerMode, employersCache, escapeHtml, generalVacancyCount, generalVacancyCountLoaded, generalVacancyDisplayPage, generalVacancyError, generalVacancyHasMore, generalVacancyLoading, generalVacancyPage, generalVacancyPageSize, generalVacancyQueryKey, generalVacancyRequestId, generalVacancyRows, guestQuotaState, isAdmin, managerMode, renderAuthUser, saAuthUser, set_agencyFolderDisplayPage, set_dedicatedVacancyDisplayPage, set_dedicatedVacancyError, set_dedicatedVacancyFolder, set_dedicatedVacancyHasMore, set_dedicatedVacancyLoading, set_dedicatedVacancyNextCursor, set_dedicatedVacancyPage, set_dedicatedVacancyQueryKey, set_dedicatedVacancyRequestId, set_dedicatedVacancyRows, set_generalVacancyDisplayPage, set_generalVacancyError, set_generalVacancyHasMore, set_generalVacancyLoading, set_generalVacancyNextCursor, set_generalVacancyPage, set_generalVacancyQueryKey, set_generalVacancyRequestId, set_generalVacancyRows, set_saAuthUser, signOutSaRecruiters, staticDataEnabled, staticVacanciesCache, supabaseClient, trackEvent, vacanciesCache } from './app-core.js';
-import { DEDICATED_VACANCY_FOLDER_SOURCES, prefetchVacancyFolder, fetchDedicatedVacancyPage, fetchGeneralVacancyPage, fetchVacancyPageFromWorker, filterExpiredVacancies, generalVacancyQueryKeyFor, generalVacancyQueryState, getStartupData, hasAssignedAgency, isGeneralDirectoryVacancy, isVacancyExpired, loadAll, matchVacanciesToAgencies, readLocalReports, removeBranch, renderHomeMediaSection, renderHouseAdSlots, renderTrackEmpty, renderTrackReady, sortVacancies, startupDataResolved, startupDataSource, todayTrack, vacancyScreenStateMarkup, writeLocalReports } from './app-data.js';
+import { DEDICATED_VACANCY_FOLDER_SOURCES, prefetchVacancyFolder, fetchDedicatedVacancyPage, fetchProfessionVacancyPage, fetchGeneralVacancyPage, fetchVacancyPageFromWorker, filterExpiredVacancies, generalVacancyQueryKeyFor, generalVacancyQueryState, getStartupData, hasAssignedAgency, isGeneralDirectoryVacancy, isVacancyExpired, loadAll, matchVacanciesToAgencies, readLocalReports, removeBranch, renderHomeMediaSection, renderHouseAdSlots, renderTrackEmpty, renderTrackReady, sortVacancies, startupDataResolved, startupDataSource, todayTrack, vacancyScreenStateMarkup, writeLocalReports } from './app-data.js';
 import { ICON_CHEVRON, VAC_ICONS, directoryReturnScreen, filterAndRenderCached, hubCard, mailLink, mapsLink, renderAllEmployersList, renderSaved, set_directoryReturnScreen, shortLocation, showAllEmployers, telLink } from './app-cards.js';
 import { closeSheet, copyText, getTurnstileResponse, goPool, loadPoolCandidates, openMyCvBoxProfile, openPoolRegisterSheet, openSuggestionSheet, poolReturnNavTab, poolReturnScreen, renderPoolList, renderTurnstile, resetTurnstile, turnstileConfigured } from './app-sheets.js';
 import { exitManagerMode } from './app-manager.js';
 import { exitEmployerManagerMode } from './app-manager-employer.js';
+import { PROFESSION_GROUPS, professionGroupByKey } from './profession-taxonomy.js';
 
 
 // ===== ADMIN (removed from public app — admin console now lives in admin.html) =====
@@ -1632,6 +1633,17 @@ export function vacancyMatchesOverviewFilter(v) {
 }
 export var vacancyOverviewExtraRows = [];
 export var vacancyOverviewLoading = false;
+var professionCountsLoaded = false;
+var professionCountsLoading = false;
+function ensureProfessionCounts() {
+  if (professionCountsLoaded || professionCountsLoading) return;
+  professionCountsLoading = true;
+  fetchVacancyPageFromWorker({ limit: 1 }).then(function(page) {
+    var counts = page && page.profession_counts;
+    if (counts) Object.keys(counts).forEach(function(key){ dedicatedVacancyCounts[key] = Number(counts[key]) || 0; });
+    professionCountsLoaded = true;
+  }).catch(function() {}).finally(function(){ professionCountsLoading = false; if (!allVacanciesFolder) window.renderAllVacanciesList(); });
+}
 export async function setVacancyOverviewFilter(filter) {
   vacancyOverviewFilter = filter || 'all';
   vacancyOverviewExtraRows = [];
@@ -1672,7 +1684,7 @@ export function openVacancyFolder(type) {
   if (type === 'general') {
     set_generalVacancyQueryKey( '__open__');
     set_generalVacancyHasMore( true);
-  } else if (DEDICATED_VACANCY_FOLDER_SOURCES[type]) {
+  } else if (DEDICATED_VACANCY_FOLDER_SOURCES[type] || type.indexOf('profession:') === 0) {
     // Switching to a different dedicated folder (or opening one fresh)
     // always needs a new fetch — force loadDedicatedVacancies() to reset.
     set_dedicatedVacancyFolder( type);
@@ -1794,13 +1806,16 @@ export function loadMoreGeneralVacancies() {
 // Learnerships). One shared state machine since only one folder is open at
 // a time — see dedicatedVacancy* globals in app-core.js.
 export var DEDICATED_VACANCY_FOLDER_LABELS = { himalayas: 'Himalayas Remote', adzuna: 'Adzuna Vacancies', retail: 'Retail Vacancies', bizcommunity: 'Bizcommunity Jobs', remotive: 'Remote jobs', ats: 'ATS jobs' };
+export function professionFolderKey(folder) { return folder && folder.indexOf('profession:') === 0 ? folder.slice(11) : ''; }
+export function isProfessionFolder(folder) { return !!professionFolderKey(folder); }
+export function professionFolderLabel(folder) { return professionGroupByKey(professionFolderKey(folder)).label; }
 export function renderDedicatedVacancyCards(append) {
   var el = document.getElementById('allvacancies-list');
   var loadMore = document.getElementById('allvacancies-loadmore');
   var countLabel = document.getElementById('allvacancies-result-count');
   if (!el) return;
-  var folderLabel = DEDICATED_VACANCY_FOLDER_LABELS[dedicatedVacancyFolder] || 'Vacancies';
-  var folderCount = (dedicatedVacancyCounts && dedicatedVacancyCounts[dedicatedVacancyFolder]) || 0;
+  var folderLabel = isProfessionFolder(dedicatedVacancyFolder) ? professionFolderLabel(dedicatedVacancyFolder) : (DEDICATED_VACANCY_FOLDER_LABELS[dedicatedVacancyFolder] || 'Vacancies');
+  var folderCount = (dedicatedVacancyCounts && dedicatedVacancyCounts[isProfessionFolder(dedicatedVacancyFolder) ? professionFolderKey(dedicatedVacancyFolder) : dedicatedVacancyFolder]) || 0;
   if (dedicatedVacancyError) {
     el.dataset.state = 'error';
     el.innerHTML = '<div class="empty-state"><h3>Could not load vacancies</h3><p>Check your connection and try again.</p><button class="vac-load-more" onclick="loadDedicatedVacancies(true)">Try again</button></div>';
@@ -1826,7 +1841,7 @@ export async function goToDedicatedVacancyPage(n) {
   var folder = allVacanciesFolder;
   if (!DEDICATED_VACANCY_FOLDER_SOURCES[folder]) return;
   n = Math.max(1, n);
-  var folderCount = (dedicatedVacancyCounts && dedicatedVacancyCounts[folder]) || 0;
+  var folderCount = (dedicatedVacancyCounts && dedicatedVacancyCounts[isProfessionFolder(folder) ? professionFolderKey(folder) : folder]) || 0;
   while (dedicatedVacancyRows.length < n * VAC_PAGE_SIZE && dedicatedVacancyHasMore && !dedicatedVacancyLoading) {
     await loadDedicatedVacancies(false);
   }
@@ -1838,7 +1853,8 @@ export async function goToDedicatedVacancyPage(n) {
 }
 export async function loadDedicatedVacancies(reset) {
   var folder = allVacanciesFolder;
-  if (!DEDICATED_VACANCY_FOLDER_SOURCES[folder]) return;
+  var profession = professionFolderKey(folder);
+  if (!DEDICATED_VACANCY_FOLDER_SOURCES[folder] && !profession) return;
   var state = generalVacancyQueryState();
   var key = folder + '|' + generalVacancyQueryKeyFor(state);
   var queryChanged = reset || folder !== dedicatedVacancyFolder || key !== dedicatedVacancyQueryKey;
@@ -1859,7 +1875,9 @@ export async function loadDedicatedVacancies(reset) {
   set_dedicatedVacancyLoading( true);
   renderDedicatedVacancyCards(false);
   try {
-    var page = await fetchDedicatedVacancyPage(folder, state, dedicatedVacancyPage);
+    var page = profession
+      ? await fetchProfessionVacancyPage(profession, state, dedicatedVacancyPage)
+      : await fetchDedicatedVacancyPage(folder, state, dedicatedVacancyPage);
     if (requestId !== dedicatedVacancyRequestId) return;
     set_dedicatedVacancyError( false);
     set_dedicatedVacancyRows( dedicatedVacancyRows.concat(filterExpiredVacancies(page)));
@@ -1885,6 +1903,10 @@ export function renderAllVacanciesList() {
     return;
   }
   if (DEDICATED_VACANCY_FOLDER_SOURCES[allVacanciesFolder]) {
+    loadDedicatedVacancies(false);
+    return;
+  }
+  if (isProfessionFolder(allVacanciesFolder)) {
     loadDedicatedVacancies(false);
     return;
   }
@@ -1986,6 +2008,7 @@ export function renderAllVacanciesList() {
     list = list.filter(vacancyMatchesOverviewSource);
   }
   if (!allVacanciesFolder) {
+    ensureProfessionCounts();
     // Keep the overview as a folder picker so new vacancy categories can be
     // added later without changing the listing screen. Counts still respond
     // to the shared search and filters above.
@@ -2053,6 +2076,13 @@ export function renderAllVacanciesList() {
         remoteFeature +
         '<div class="vacancy-categories-list vacancy-swipe-rail" tabindex="0" aria-label="Vacancy categories, swipe left or right">' + sourceCards.map(sourceRow).join('') + '</div>' +
       '</section>';
+    var professionCards = PROFESSION_GROUPS.map(function(group) {
+      var count = Number(dedicatedVacancyCounts[group.key]) || 0;
+      return '<button class="vac-cat-row" data-ripple onclick="openVacancyFolder(\'profession:' + group.key + '\')" aria-label="Open ' + escapeHtml(group.label) + '">' +
+        '<span class="vac-cat-row-left"><span class="vac-cat-icon" aria-hidden="true">' + group.icon + '</span><span class="vac-cat-label">' + escapeHtml(group.label) + '</span></span>' +
+        '<span class="vac-cat-count">' + (professionCountsLoaded ? folderCountLabel(count) : 'Loading…') + '</span><span class="vac-cat-chevron" aria-hidden="true">' + ICON_CHEVRON + '</span></button>';
+    }).join('');
+    var professionRail = '<section class="vacancy-categories-card career-source-grid" aria-labelledby="vacancy-professions-title"><div class="vacancy-categories-heading"><span class="vacancy-categories-heading-icon" aria-hidden="true">⚙</span><h2 id="vacancy-professions-title">Browse by Profession</h2></div><div class="vacancy-categories-list vacancy-swipe-rail" tabindex="0" aria-label="Vacancy profession groups">' + professionCards + '</div></section>';
     var publicCategories = [
       ['government', 'Government', 'Public-sector roles'],
       ['learnership', 'Learnerships', 'Training opportunities'],
@@ -2086,7 +2116,7 @@ export function renderAllVacanciesList() {
             return window.vacancyCard(v, agency, { hideBadges: true });
           }).join('') : '<div class="empty-state"><p>No vacancies match this filter yet.</p></div>')) +
       '</div></section>';
-    el.innerHTML = sourceRail +
+    el.innerHTML = sourceRail + professionRail +
       overviewFilters +
       '<div class="vacancy-browse-heading"><h2>Browse Vacancies</h2></div>' +
       categoryRail;

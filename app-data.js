@@ -919,6 +919,16 @@ export async function fetchGeneralVacancyPage(state, page) {
   // a misleading empty list or an endless spinner.
   throw new Error('General vacancies unavailable');
 }
+export async function fetchProfessionVacancyPage(profession, state, page) {
+  var workerPage = await fetchVacancyPageFromWorker({
+    profession: profession, q: state.q, remote: state.remote, experience: state.exp,
+    limit: dedicatedVacancyPageSize, cursor: page > 0 ? dedicatedVacancyNextCursor : ''
+  });
+  if (!workerPage) throw new Error('Profession vacancies unavailable');
+  if (typeof workerPage.total === 'number') dedicatedVacancyCounts[profession] = workerPage.total;
+  set_dedicatedVacancyNextCursor(workerPage.next_cursor || null);
+  return workerPage.vacancies;
+}
 // Source-type groupings for the 5 dedicated-source folders, mirroring the
 // classifier functions in renderAllVacanciesList() (isHimalayasVacancy etc.)
 // and DEDICATED_FOLDERS in Cloudflare-worker/worker.js.
