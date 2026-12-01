@@ -253,7 +253,9 @@ test('Home Media uses the managed YouTube setting and admin keeps Track of the D
   assert.match(ui, /id="home-media-video"/);
   assert.doesNotMatch(ui, /src="https:\/\/www\.youtube\.com\/embed\//, 'homepage video must come from a configured media setting');
   assert.match(data, /media_youtube_url/);
-  assert.match(data, /DEFAULT_MEDIA_YOUTUBE_URL = ''/);
+  assert.match(data, /DEFAULT_MEDIA_YOUTUBE_URL = 'https:\/\/youtu\.be\/HV64XG91tE4'/);
+  assert.match(data, /getAppSetting\('media_youtube_url', DEFAULT_MEDIA_YOUTUBE_URL\)/);
+  assert.match(data, /Object\.prototype\.hasOwnProperty\.call\(settings, key\) \? settings\[key\] : fallback/);
   assert.match(data, /function youtubeEmbedUrl\(value\)/);
   assert.match(data, /videoWrap\.hidden = !embed/);
   assert.match(data, /trackRow\.hidden = !hasTrack/);
@@ -265,6 +267,7 @@ test('Home Media uses the managed YouTube setting and admin keeps Track of the D
   assert.match(admin, /id="media-youtube-url"/);
   assert.match(admin, /function saveMediaYoutubeUrl\(\)/);
   assert.match(admin, /id="media-youtube-url" type="url" placeholder="https:\/\/youtu\.be\/VIDEO_ID"/);
+  assert.match(admin, /getAppSetting\('media_youtube_url','https:\/\/youtu\.be\/HV64XG91tE4'\)/);
   assert.match(admin, /onclick="removeMediaYoutubeUrl\(\)"\>Remove video/);
   assert.match(admin, /async function removeMediaYoutubeUrl\(\)/);
   assert.match(admin, /setAppSetting\('media_youtube_url'/);

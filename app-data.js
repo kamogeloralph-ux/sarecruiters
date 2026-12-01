@@ -437,8 +437,9 @@ export async function setAppSetting(key, value) {
 
 
 /* ===== Home Media ===== */
-// No default video: an unconfigured media section should stay absent.
-export var DEFAULT_MEDIA_YOUTUBE_URL = '';
+// Keep the established live video visible when no admin override exists.
+// An explicitly saved empty setting still disables the video.
+export var DEFAULT_MEDIA_YOUTUBE_URL = 'https://youtu.be/HV64XG91tE4';
 export var mediaYoutubeUrl = DEFAULT_MEDIA_YOUTUBE_URL;
 
 export function youtubeEmbedUrl(value) {
@@ -475,7 +476,7 @@ export function renderHomeMediaSection() {
 }
 
 export async function loadMediaSetting() {
-  var value = await getAppSetting('media_youtube_url', '');
+  var value = await getAppSetting('media_youtube_url', DEFAULT_MEDIA_YOUTUBE_URL);
   mediaYoutubeUrl = youtubeEmbedUrl(value) ? String(value).trim() : '';
   renderHomeMediaSection();
 }

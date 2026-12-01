@@ -3441,7 +3441,7 @@ function adminYoutubeEmbedUrl(value){
 async function loadMediaYoutubeUrl(){
   var input = document.getElementById('media-youtube-url');
   if(!input) return;
-  var value = await getAppSetting('media_youtube_url','');
+  var value = await getAppSetting('media_youtube_url','https://youtu.be/HV64XG91tE4');
   input.value = adminYoutubeEmbedUrl(value) ? String(value).trim() : '';
 }
 async function saveMediaYoutubeUrl(){
