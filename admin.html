@@ -581,8 +581,8 @@ body.admin-shell{background:var(--bg)}
         <div class="card card-pad" style="margin-bottom:16px">
           <div class="t-label">Home YouTube video</div>
           <div class="muted" style="margin:5px 0 12px">Paste a YouTube watch, Shorts, or youtu.be link. It will appear in the Media section on the public Home screen.</div>
-          <div class="field"><label for="media-youtube-url">YouTube URL</label><input id="media-youtube-url" type="url" placeholder="https://youtu.be/HV64XG91tE4"></div>
-          <button class="btn" onclick="saveMediaYoutubeUrl()">Save media video</button>
+          <div class="field"><label for="media-youtube-url">YouTube URL</label><input id="media-youtube-url" type="url" placeholder="https://youtu.be/VIDEO_ID"></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" onclick="saveMediaYoutubeUrl()">Save media video</button><button class="btn danger" type="button" onclick="removeMediaYoutubeUrl()">Remove video</button></div>
         </div>
         <div class="muted" style="margin-bottom:14px">Upload an MP3 or add a Spotify link to feature as "Track of the Day" in the public app. MP3 audio is stored in Cloudflare R2; track details are saved in Supabase <code>daily_tracks</code>. The Supabase Storage bucket is not used by this upload flow. Set the date to control which day each track plays. The newest track for a given date is shown. <strong>Tracks are kept for 7 days</strong> and automatically deleted after one week.</div>
         <div id="track-setup-warn" class="card card-pad" style="margin-bottom:14px;display:none;border-color:var(--danger);color:var(--danger);font-size:13px;line-height:1.5"></div>
@@ -3441,8 +3441,8 @@ function adminYoutubeEmbedUrl(value){
 async function loadMediaYoutubeUrl(){
   var input = document.getElementById('media-youtube-url');
   if(!input) return;
-  var value = await getAppSetting('media_youtube_url','https://youtu.be/HV64XG91tE4');
-  input.value = adminYoutubeEmbedUrl(value) ? value : 'https://youtu.be/HV64XG91tE4';
+  var value = await getAppSetting('media_youtube_url','');
+  input.value = adminYoutubeEmbedUrl(value) ? String(value).trim() : '';
 }
 async function saveMediaYoutubeUrl(){
   var input = document.getElementById('media-youtube-url');
@@ -3451,6 +3451,14 @@ async function saveMediaYoutubeUrl(){
   var ok = await setAppSetting('media_youtube_url', value);
   if(ok) showToast('Media video saved — it will appear on the Home screen.');
   else alert('Could not save the media video. Check your Supabase app_settings table.');
+}
+async function removeMediaYoutubeUrl(){
+  if(!confirm('Remove the Home YouTube video? Track of the Day will not be affected.')) return;
+  var ok = await setAppSetting('media_youtube_url','');
+  if(!ok){ alert('Could not remove the media video. Check your Supabase app_settings table.'); return; }
+  var input = document.getElementById('media-youtube-url');
+  if(input) input.value = '';
+  showToast('Home YouTube video removed.');
 }
 // ===== Content =====
 function sectionMeta(){ try{ return window.SECTION_META || {}; }catch(e){ return {}; } }

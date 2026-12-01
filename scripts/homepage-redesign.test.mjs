@@ -247,16 +247,26 @@ test('directory screens scroll their full content and remove horizontal dividers
   assert.match(mono, /#screen-allagencies \.screen-fixed,[\s\S]*?#screen-allads \.screen-fixed\{border-bottom:0!important\}/);
 });
 test('Home Media uses the managed YouTube setting and admin keeps Track of the Day controls', () => {
-  assert.match(ui, /id="home-media-section"/);
+  assert.match(ui, /id="home-media-section"[^>]*hidden/);
+  assert.match(ui, /id="home-media-video-wrap" hidden/);
+  assert.match(ui, /id="home-media-track" hidden/);
   assert.match(ui, /id="home-media-video"/);
-  assert.match(ui, /https:\/\/www\.youtube\.com\/embed\/HV64XG91tE4\?rel=0/);
+  assert.doesNotMatch(ui, /src="https:\/\/www\.youtube\.com\/embed\//, 'homepage video must come from a configured media setting');
   assert.match(data, /media_youtube_url/);
+  assert.match(data, /DEFAULT_MEDIA_YOUTUBE_URL = ''/);
   assert.match(data, /function youtubeEmbedUrl\(value\)/);
+  assert.match(data, /videoWrap\.hidden = !embed/);
+  assert.match(data, /trackRow\.hidden = !hasTrack/);
+  assert.match(data, /section\.hidden = !embed && !hasTrack/);
   assert.match(css, /\.home-media-section\{/);
+  assert.match(css, /\.home-media-video-wrap\[hidden\],\.home-media-track\[hidden\]\{display:none!important\}/);
   assert.match(admin, /id="sec-media"/);
   assert.match(admin, />Media<\/h2>/);
   assert.match(admin, /id="media-youtube-url"/);
   assert.match(admin, /function saveMediaYoutubeUrl\(\)/);
+  assert.match(admin, /id="media-youtube-url" type="url" placeholder="https:\/\/youtu\.be\/VIDEO_ID"/);
+  assert.match(admin, /onclick="removeMediaYoutubeUrl\(\)"\>Remove video/);
+  assert.match(admin, /async function removeMediaYoutubeUrl\(\)/);
   assert.match(admin, /setAppSetting\('media_youtube_url'/);
   assert.match(admin, /Track of the Day/);
   assert.match(ui, /id="home-media-track-play"/);

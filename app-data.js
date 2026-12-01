@@ -437,7 +437,8 @@ export async function setAppSetting(key, value) {
 
 
 /* ===== Home Media ===== */
-export var DEFAULT_MEDIA_YOUTUBE_URL = 'https://youtu.be/HV64XG91tE4';
+// No default video: an unconfigured media section should stay absent.
+export var DEFAULT_MEDIA_YOUTUBE_URL = '';
 export var mediaYoutubeUrl = DEFAULT_MEDIA_YOUTUBE_URL;
 
 export function youtubeEmbedUrl(value) {
@@ -460,18 +461,22 @@ export function renderHomeMediaSection() {
   var frame = document.getElementById('home-media-video');
   if (!section || !frame) return;
   var embed = youtubeEmbedUrl(mediaYoutubeUrl);
-  if (!embed) {
-    section.hidden = true;
+  var videoWrap = document.getElementById('home-media-video-wrap');
+  var trackRow = document.getElementById('home-media-track');
+  var hasTrack = !!todayTrack;
+  if (videoWrap) videoWrap.hidden = !embed;
+  if (trackRow) trackRow.hidden = !hasTrack;
+  section.hidden = !embed && !hasTrack;
+  if (embed) {
+    if (frame.getAttribute('src') !== embed) frame.setAttribute('src', embed);
+  } else {
     frame.removeAttribute('src');
-    return;
   }
-  section.hidden = false;
-  if (frame.getAttribute('src') !== embed) frame.setAttribute('src', embed);
 }
 
 export async function loadMediaSetting() {
-  var value = await getAppSetting('media_youtube_url', DEFAULT_MEDIA_YOUTUBE_URL);
-  mediaYoutubeUrl = youtubeEmbedUrl(value) ? String(value).trim() : DEFAULT_MEDIA_YOUTUBE_URL;
+  var value = await getAppSetting('media_youtube_url', '');
+  mediaYoutubeUrl = youtubeEmbedUrl(value) ? String(value).trim() : '';
   renderHomeMediaSection();
 }
 
@@ -530,6 +535,7 @@ export async function loadTodayTrack() {
 }
 
 export function renderTrackEmpty() {
+  todayTrack = null;
   var card = document.getElementById('track-card');
   var info = document.getElementById('track-info');
   var btn = document.getElementById('track-play');
@@ -552,6 +558,7 @@ export function renderTrackEmpty() {
   if (homeSpotifyBtn) homeSpotifyBtn.hidden = true;
   var prog = document.getElementById('track-progress');
   if (prog) prog.style.display = 'none';
+  renderHomeMediaSection();
 }
 
 export function renderTrackReady() {
@@ -579,6 +586,7 @@ export function renderTrackReady() {
   // Keep the media element source-free until explicit play intent. Assigning
   // src plus load() here eagerly downloads multi-megabyte audio on startup.
   trackAudio = document.getElementById('track-audio');
+  renderHomeMediaSection();
 }
 
 export function toggleTrackPlay() {

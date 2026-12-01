@@ -27,6 +27,8 @@ test('admin vacancy reads tolerate D1 mirrors without optional featured columns'
   assert.match(handler, /PRAGMA table_info\(vacancies\)/);
   assert.match(handler, /columns\.push\("is_featured", "featured_until", "featured_order"\)/);
   assert.match(handler, /using base admin columns/);
+  assert.match(handler, /if \(source\) \{/);
+  assert.doesNotMatch(handler, /\bscope\b/, 'the unfiltered admin request must not depend on an undeclared scope variable');
   assert.doesNotMatch(handler, /const columns = \[[\s\S]*?"source_type", "is_featured"/);
 });
 
