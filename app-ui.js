@@ -16,6 +16,7 @@ import { closeSheet, copyText, getTurnstileResponse, goPool, loadPoolCandidates,
 import { exitManagerMode } from './app-manager.js';
 import { exitEmployerManagerMode } from './app-manager-employer.js';
 import { PROFESSION_GROUPS, professionGroupByKey } from './profession-taxonomy.js';
+window.saProfessionGroups = PROFESSION_GROUPS;
 
 
 // ===== ADMIN (removed from public app — admin console now lives in admin.html) =====

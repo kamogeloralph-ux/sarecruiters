@@ -196,8 +196,10 @@
     var vs = $('allvacancies-sort'); if (vs) vs.value = S.sort;
     var list = $('allvacancies-list'); if (list) list.classList.toggle('vx-folder', !!window.allVacanciesFolder);
     var t = $('vacancy-market-title'), c = $('vx-crumb'), f = window.allVacanciesFolder;
-    if (t) t.textContent = f ? (LABELS[f] || 'Vacancies') : 'Vacancies';
-    if (c) c.textContent = f ? 'All sources › ' + (LABELS[f] || f) : totalLabel();
+    var professionKey = f && String(f).indexOf('profession:') === 0 ? String(f).slice(11) : '';
+    var professionLabel = professionKey && window.saProfessionGroups ? ((window.saProfessionGroups.find(function (g) { return g.key === professionKey; }) || {}).label || professionKey) : '';
+    if (t) t.textContent = f ? (professionLabel || LABELS[f] || 'Vacancies') : 'Vacancies';
+    if (c) c.textContent = f ? 'All sources › ' + (professionLabel || LABELS[f] || f) : totalLabel();
   }
   function totalLabel() {
     if (!generalVacancyCountLoaded || !dedicatedVacancyCountsLoaded) return 'Loading live roles…';
@@ -291,6 +293,18 @@
     };
   }
   window.vacancySourceSummary = sourceSummary;
+  var professionLiveStarted = false;
+  function ensureProfessionCounts() {
+    if (professionLiveStarted || typeof window.fetchVacancyPageFromWorker !== 'function') return;
+    professionLiveStarted = true;
+    window.fetchVacancyPageFromWorker({ limit: 1 }).then(function (page) {
+      if (!page || !page.profession_counts) return;
+      var merged = Object.assign({}, window.dedicatedVacancyCounts || {});
+      Object.keys(page.profession_counts).forEach(function (key) { merged[key] = Number(page.profession_counts[key]) || 0; });
+      window.dedicatedVacancyCounts = merged;
+      if (!window.allVacanciesFolder) renderOverview();
+    }).catch(function () {});
+  }
   function renderOverview() {
     var el = $('allvacancies-list'); if (!el) return;
     el.dataset.state = 'ready';
@@ -298,6 +312,7 @@
     var lm = $('allvacancies-loadmore'); if (lm) lm.style.display = 'none';
     fillIndustries();
     var sum = sourceSummary(), counts = sum.counts, ready = sum.ready, order = sum.order;
+    ensureProfessionCounts();
     if (typeof window.prefetchVacancyFolders === 'function') window.prefetchVacancyFolders();
     var searching = !!(val('allvacancies-search') || val('allvacancies-location') || activeList().length);
     var list = poolFiltered();
@@ -316,10 +331,15 @@
     var fmt = function (n) { return window.formatCompactCount ? window.formatCompactCount(n) : Number(n).toLocaleString(); };
     var sourcesMarkup = '<section class="vx-block vx-source-section" aria-labelledby="vx-sources-title"><h2 class="sr-only" id="vx-sources-title">Browse jobs by source</h2><div class="vx-src-row" role="group" aria-label="Browse jobs by source">' +
       order.map(function (t) { return '<button type="button" class="vx-src" data-open="' + t + '"><span class="vx-src-ic" aria-hidden="true">' + SRC_ICON[t] + '</span>' + esc(LABELS[t]) + '<small>' + (ready ? fmt(counts[t]) : '…') + '</small></button>'; }).join('') + '</div></section>';
+    var professionGroups = window.saProfessionGroups || [];
+    var professionCounts = window.dedicatedVacancyCounts || {};
+    var professionMarkup = '<section class="vx-block vx-profession-section" aria-labelledby="vx-professions-title"><h2 id="vx-professions-title">Browse by Profession</h2><div class="vx-src-row vx-profession-row" role="group" aria-label="Browse jobs by profession">' +
+      professionGroups.map(function (group) { return '<button type="button" class="vx-src vx-profession-src" data-open="profession:' + esc(group.key) + '"><span class="vx-src-ic" aria-hidden="true">' + esc(group.icon || '•') + '</span>' + esc(group.label) + '<small>' + (typeof professionCounts[group.key] === 'number' ? fmt(professionCounts[group.key]) : '…') + '</small></button>'; }).join('') +
+      '</div></section>';
     var rolesMarkup = '<section class="vx-block vx-available-roles" aria-labelledby="vx-available-roles-title"><h2 class="sr-only" id="vx-available-roles-title">Available roles</h2>' +
       '<div class="vx-feed"><div class="vx-list-slot" aria-live="polite" style="display:contents">' + (vacancyOverviewLoading ? '<div class="empty-state"><p>Loading matching vacancies…</p></div>' :
         list.length ? list.slice(0, 24).map(function (v) { return card(v, agencyOf(v)); }).join('') : '<div class="empty-state"><h3>No roles match yet</h3><p>Try widening your filters or choose another source above.</p></div>') + '</div></div></section>';
-    html += sourcesMarkup + rolesMarkup;
+    html += sourcesMarkup + professionMarkup + rolesMarkup;
     el.innerHTML = '<div class="vx-block" style="display:contents">' + html + '</div>';
     var rc = $('allvacancies-result-count'); if (rc) rc.textContent = searching ? list.length + ' match' + (list.length === 1 ? '' : 'es') + ' in loaded roles' : Math.min(list.length, 24).toLocaleString() + ' roles shown';
   }
