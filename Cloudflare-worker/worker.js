@@ -1582,7 +1582,7 @@ async function loadStartupDataFromD1(env) {
     ats: ["ats"]
   };
 
-  const [agenciesR, branchesR, vacanciesR, employersR, featuredVacanciesR, aggregates, folderCounts, provinceCounts] = await Promise.all([
+  const [agenciesR, branchesR, vacanciesR, employersR, featuredVacanciesR, aggregates, folderCounts, provinceCounts, mediaSettingR] = await Promise.all([
     env.DB.prepare("SELECT * FROM agencies ORDER BY created_at DESC").all(),
     env.DB.prepare("SELECT * FROM branches ORDER BY name ASC").all(),
     // Keep dedicated feeds lazy for the general directory, but always include
@@ -1596,7 +1596,8 @@ async function loadStartupDataFromD1(env) {
     env.DB.prepare("SELECT * FROM vacancies WHERE is_featured = 1 ORDER BY featured_order ASC, created_at DESC LIMIT 12").all().catch(() => ({ results: [] })),
     loadD1StartupAggregates(env, dedicated),
     loadD1FolderCounts(env, DEDICATED_FOLDERS),
-    loadProvinceCountsFromD1(env)
+    loadProvinceCountsFromD1(env),
+    env.DB.prepare("SELECT value FROM app_settings WHERE key = 'media_youtube_url' LIMIT 1").all().catch(() => ({ results: [] }))
   ]);
   const employerCountMap = aggregates.employerCounts;
   return {
@@ -1628,7 +1629,8 @@ async function loadStartupDataFromD1(env) {
     settings: {
       public_vacancy_posting: "false",
       public_employer_registration: "false",
-      public_employer_directory: "true"
+      public_employer_directory: "true",
+      ...(mediaSettingR.results?.length ? { media_youtube_url: String(mediaSettingR.results[0].value ?? "") } : {})
     }
   };
 }

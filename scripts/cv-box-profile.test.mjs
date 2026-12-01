@@ -40,6 +40,8 @@ test('public posting and employer registration remain fixed closed without start
   const d1End = worker.indexOf('\nasync function ', d1Start + 12);
   const d1Startup = worker.slice(d1Start, d1End < 0 ? undefined : d1End);
   assert.doesNotMatch(d1Startup, /SELECT key, value FROM app_settings/);
+  assert.match(d1Startup, /SELECT value FROM app_settings WHERE key = 'media_youtube_url' LIMIT 1/);
+  assert.match(d1Startup, /media_youtube_url: String\(mediaSettingR\.results\[0\]\.value \?\? ""\)/);
   const supabaseStart = worker.indexOf('async function loadStartupData(');
   assert.ok(supabaseStart >= 0);
   const supabaseEnd = worker.indexOf('\nasync function ', supabaseStart + 12);
