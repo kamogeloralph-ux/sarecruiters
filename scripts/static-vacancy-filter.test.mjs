@@ -2,7 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { dropExpired, applyPosterCaps, filterLiveVacancies, splitVacancyNotes } from './static-vacancy-filter.mjs';
 
-const row = (id, extra = {}) => ({ id, created_at: `2026-09-${String(10 + (Number(id.replace(/\D/g, '')) % 18)).padStart(2, '0')}`, ...extra });
+const row = (id, extra = {}) => ({
+  id, title: 'Retail Analyst', company: 'Acme', location: 'Johannesburg',
+  notes: 'The successful candidate will analyse market data, prepare client reports, collaborate with research teams and communicate recommendations. Applicants should have relevant experience, strong written communication and careful attention to detail.',
+  link: 'https://example.org/jobs/retail-analyst',
+  created_at: `2026-09-${String(10 + (Number(id.replace(/\D/g, '')) % 18)).padStart(2, '0')}`,
+  ...extra
+});
 
 test('dropExpired removes past closing dates and keeps unparseable/blank ones', () => {
   const now = new Date('2026-09-30T10:00:00Z');
@@ -33,6 +39,12 @@ test('filterLiveVacancies combines expiry and caps', () => {
   assert.deepEqual(filterLiveVacancies(rows, { cap: 1, now: new Date('2026-09-30') }).length, 1);
 });
 
+test('filterLiveVacancies withholds records missing employer identity, location, details, or an apply route', () => {
+  const valid = row('valid');
+  const incomplete = row('bad', { company: '', location: '', notes: 'Posted today', link: '' });
+  assert.deepEqual(filterLiveVacancies([valid, incomplete]).map((v) => v.id), ['valid']);
+});
+
 test('splitVacancyNotes strips descriptions from rows and returns an id -> notes map', () => {
   const rows = [{ id: 'a', title: 'A', notes: 'Long text' }, { id: 'b', title: 'B', notes: '' }, { id: 'c', title: 'C', notes: null }];
   const { lean, notes } = splitVacancyNotes(rows);
@@ -56,7 +68,11 @@ test('the snapshot filter and the delete job share one default cap (it used to b
   assert.deepEqual(posterCapFromEnv({}), { cap: 500, companyCap: 500 });
   assert.deepEqual(posterCapFromEnv({ MAX_PER_POSTER: '1000', MAX_PER_COMPANY: '200' }), { cap: 1000, companyCap: 200 });
   assert.equal(posterCapFromEnv({ MAX_PER_POSTER: 'abc' }).cap, 500);
-  const rows = Array.from({ length: 120 }, (_, i) => ({ id: `r${i}`, company: 'Big Retailer', created_at: `2026-09-01T00:00:${String(i % 60).padStart(2, '0')}` }));
+  const rows = Array.from({ length: 120 }, (_, i) => ({
+    id: `r${i}`, title: `Store Associate ${i}`, company: 'Big Retailer', location: 'Johannesburg',
+    notes: 'Assist customers, restock shelves, maintain clean aisles, complete daily inventory checks, and support the store team with opening and closing duties.',
+    link: `https://example.com/jobs/${i}`, created_at: `2026-09-01T00:00:${String(i % 60).padStart(2, '0')}`
+  }));
   assert.equal(filterLiveVacancies(rows, { now: new Date('2026-09-30') }).length, 120, 'no longer trimmed to 50');
 });
 

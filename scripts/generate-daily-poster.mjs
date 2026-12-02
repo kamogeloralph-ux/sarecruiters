@@ -12,6 +12,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { isVacancyQualityEligible } from '../vacancy-quality.mjs';
 import { isStaleVacancy } from './vacancy-freshness.mjs';
 
 const OUT_DIR = process.env.OUT_DIR || 'tmp-posters';
@@ -23,7 +24,7 @@ const clean = (v) => String(v || '').replace(/\s+/g, ' ').trim();
 // Pure helper (exported for tests): choose today's vacancy from newest-first rows.
 export function pickPosterOfTheDay(vacancies, now = new Date()) {
   const eligible = (vacancies || []).filter((v) =>
-    clean(v.title) && clean(v.link) && !isStaleVacancy(v, now).stale);
+    isVacancyQualityEligible(v) && !isStaleVacancy(v, now).stale);
   if (!eligible.length) return null;
   const fresh = eligible.find((v) => now - new Date(v.created_at) <= FRESH_MS);
   if (fresh) return fresh;
@@ -40,7 +41,7 @@ async function main() {
   const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, { auth: { autoRefreshToken: false, persistSession: false } });
   const { data: vacancies, error } = await supabase
     .from('vacancies')
-    .select('id,title,company,location,notes,link,source_type,closing_date,created_at')
+    .select('id,title,company,agency_id,employer_id,location,notes,link,email,phone,remote,salary,hours,work_schedule,employment_type,contract_type,experience_level,source_type,closing_date,created_at')
     .order('created_at', { ascending: false })
     .limit(300);
   if (error) throw error;

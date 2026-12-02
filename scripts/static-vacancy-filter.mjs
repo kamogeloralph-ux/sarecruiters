@@ -13,6 +13,7 @@
 // Kept dependency-free on purpose (mirrors enforce-vacancy-caps.mjs) so it can run and be
 // tested without installing @supabase/supabase-js.
 import { DEFAULT_MAX_PER_POSTER, isGenericCompanyLabel } from './vacancy-policy.mjs';
+import { filterVacanciesByQuality } from '../vacancy-quality.mjs';
 
 function normalizeCompanyName(name) {
   return String(name || '').trim().toLowerCase().replace(/\s+/g, ' ');
@@ -79,7 +80,7 @@ export function applyPosterCaps(rows, cap = DEFAULT_MAX_PER_POSTER, companyCap =
 export function filterLiveVacancies(rows, opts = {}) {
   const cap = Math.max(1, Number.parseInt(opts.cap ?? process.env.MAX_PER_POSTER ?? String(DEFAULT_MAX_PER_POSTER), 10));
   const companyCap = Math.max(1, Number.parseInt(opts.companyCap ?? process.env.MAX_PER_COMPANY ?? String(cap), 10));
-  return applyPosterCaps(dropExpired(rows, opts.now), cap, companyCap);
+  return applyPosterCaps(filterVacanciesByQuality(dropExpired(rows, opts.now)), cap, companyCap);
 }
 
 // Job descriptions (`notes`) are ~half of the snapshot's bytes but are not needed to paint the

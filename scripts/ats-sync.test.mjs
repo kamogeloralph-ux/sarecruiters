@@ -131,7 +131,7 @@ function snapshotEnv(rows) {
 }
 test('ATS board feeds appear in the ATS folder (not General), remote feeds in Remote jobs, and nothing is orphaned', async () => {
   globalThis.caches = { default: { match: async () => undefined, put: async () => {}, delete: async () => true } };
-  const mk = (id, extra) => ({ id, title: id, company: 'X', location: 'Cape Town', closing_date: '', created_at: '2026-11-20T10:00:00Z', employer_id: null, agency_id: 'general', source_type: null, ...extra });
+  const mk = (id, extra) => ({ id, title: id, company: 'Example Employer', location: 'Cape Town', notes: 'The successful candidate will work with the research team, produce clear reports, assess available information, meet deadlines, and communicate recommendations to relevant colleagues.', link: `https://example.org/jobs/${id}`, closing_date: '', created_at: '2026-11-20T10:00:00Z', employer_id: null, agency_id: 'general', source_type: null, ...extra });
   const rows = [
     mk('adzuna-1', { source_type: 'adzuna' }),
     mk('jooble-1', { source_type: 'jooble' }),
@@ -140,6 +140,7 @@ test('ATS board feeds appear in the ATS folder (not General), remote feeds in Re
     mk('ats_govposts_1', { source_type: 'ats', agency_id: 'govposts', ats_feed_id: 'govposts' }),
     mk('ats_myjobmag_1', { source_type: 'ats', agency_id: 'myjobmag', ats_feed_id: 'myjobmag' }),
     mk('ats_weworkremotely_1', { source_type: 'remote', agency_id: 'weworkremotely', ats_feed_id: 'weworkremotely' }),
+    mk('bad-himalayas', { source_type: 'remote', agency_id: 'himalayas-rss', ats_feed_id: 'himalayas-rss', company: 'About the job Mercor connects elite creative and technical talent with leading AI research labs.', location: '', notes: 'About the job Mercor connects elite creative and technical talent with leading AI research labs.', remote: '1.0' }),
   ];
   const ask = async (qs) => (await (await worker.fetch(new Request(`https://w.test/api/vacancies?${qs}`), snapshotEnv(rows), { waitUntil() {} })).json()).vacancies.map((v) => v.id).sort();
   assert.deepEqual(await ask('scope=general&limit=200'), ['jooble-1', 'plain-1']);

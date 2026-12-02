@@ -494,6 +494,13 @@ export async function workerManagerAddVacancy(token, v) {
       })
     });
     if (res.status === 403) { showToast('This manager link is no longer valid.'); return false; }
+    if (res.status === 422) {
+      var result = await res.json().catch(function(){ return {}; });
+      var quality = result.vacancy_quality || result;
+      var reasons = Array.isArray(quality.flag_labels) ? quality.flag_labels : [];
+      showToast('Not published: ' + (reasons.join(' · ') || result.error || 'Please complete the required vacancy details.'));
+      return 'quality-rejected';
+    }
     if (!res.ok) throw new Error('worker ' + res.status);
     return true;
   } catch (e) {
@@ -527,6 +534,13 @@ export async function workerManagerEmployerAddVacancy(token, v) {
       })
     });
     if (res.status === 403) { showToast('This manager link is no longer valid.'); return false; }
+    if (res.status === 422) {
+      var result = await res.json().catch(function(){ return {}; });
+      var quality = result.vacancy_quality || result;
+      var reasons = Array.isArray(quality.flag_labels) ? quality.flag_labels : [];
+      showToast('Not published: ' + (reasons.join(' · ') || result.error || 'Please complete the required vacancy details.'));
+      return 'quality-rejected';
+    }
     if (!res.ok) throw new Error('worker ' + res.status);
     return true;
   } catch (e) {
@@ -607,6 +621,7 @@ export async function saveVacancy() {
     if (managerMode && managerAgency && managerAgency.manage_token) {
       // Token-authorized write via the Worker — see workerManagerAddVacancy().
       live = await workerManagerAddVacancy(managerAgency.manage_token, vacancy);
+      if (live === 'quality-rejected') return;
     } else {
       live = await upsertVacancy(vacancy);
     }
@@ -773,6 +788,7 @@ export async function saveGeneralVacancy() {
     if (isEmployerSelfService) {
       data.id = data.id || (Date.now().toString(36) + Math.random().toString(36).slice(2));
       var liveEmp = await workerManagerEmployerAddVacancy(managerEmployer.manage_token, data);
+      if (liveEmp === 'quality-rejected') return;
       termsRecordedGeneral = liveEmp ? await recordVacancyTermsAcceptance(data.id, null, managerEmployer.id) : false;
       closeSheet('general-vacancy-overlay');
       showToast(liveEmp ? (termsRecordedGeneral ? 'Vacancy published' : 'Vacancy published — terms acceptance could not be recorded') : '⚠ Only saved on THIS device — other users will NOT see it.');

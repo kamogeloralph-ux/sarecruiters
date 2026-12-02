@@ -7,6 +7,7 @@ import { adzunaSearchResponse } from "./adzuna.js";
 import { putCached } from "./ai.js";
 import { publishTipchatVacancyRoundup } from "./tipchat-publisher.js";
 import { classifyProfession, professionCounts } from "../profession-taxonomy.js";
+import { evaluateVacancyQuality, filterVacanciesByQuality, isVacancyQualityEligible } from "../vacancy-quality.mjs";
 var __defProp = Object.defineProperty;
 var __name = (target, value) => __defProp(target, "name", { value, configurable: true });
 
@@ -755,8 +756,8 @@ async function invalidatePublicInventoryCaches(env) {
   const base = env.WORKER_URL || "https://sarecruiters-uploader.kamogeloralph.workers.dev";
   const cache = caches.default;
   await Promise.all([
-    cache.delete(new Request(`${base}/api/startup?schema=edge-first-v18`, { method: "GET" })),
-    cache.delete(new Request(`${base}/api/vacancies?__schema=edge-first-v8`, { method: "GET" }))
+    cache.delete(new Request(`${base}/api/startup?schema=edge-first-v19`, { method: "GET" })),
+    cache.delete(new Request(`${base}/api/vacancies?__schema=edge-first-v9`, { method: "GET" }))
   ]);
 }
 __name(invalidatePublicInventoryCaches, "invalidatePublicInventoryCaches");
@@ -816,7 +817,7 @@ async function buildPublicVacancySnapshot(env) {
     // admin use the same conservative rule for dates they cannot parse.
     return Number.isNaN(parsed) || parsed >= startOfToday;
   });
-  const vacancies = live.map((row) => ({ ...row, profession_group: classifyProfession(row) }));
+  const vacancies = filterVacanciesByQuality(live).map((row) => ({ ...row, profession_group: classifyProfession(row) }));
   return { generated_at: new Date().toISOString(), vacancies, profession_counts: professionCounts(vacancies) };
 }
 __name(buildPublicVacancySnapshot, "buildPublicVacancySnapshot");
@@ -853,7 +854,7 @@ async function buildPublicVacancySnapshotFromSupabase(env) {
     console.warn("Could not load ATS vacancies for public snapshot", e);
   }
   const seen = new Set((live || []).map((row) => String(row.id)));
-  const vacancies = [...(live || []), ...atsRows.filter((row) => !seen.has(String(row.id)))].map((row) => ({ ...row, profession_group: classifyProfession(row) }));
+  const vacancies = filterVacanciesByQuality([...(live || []), ...atsRows.filter((row) => !seen.has(String(row.id)))]).map((row) => ({ ...row, profession_group: classifyProfession(row) }));
   return { generated_at: new Date().toISOString(), vacancies, profession_counts: professionCounts(vacancies) };
 }
 __name(buildPublicVacancySnapshotFromSupabase, "buildPublicVacancySnapshotFromSupabase");
@@ -1225,6 +1226,7 @@ async function syncD1AndPublishSnapshot(env) {
   // mirror, including rows whose updated_at is NULL.
   const vacancySnapshot = await buildPublicVacancySnapshot(env);
   vacancySnapshot.data_version = dataVersion;
+  payload.counts.vacancies = vacancySnapshot.vacancies.length;
   await Promise.all([
     writePublicStartupSnapshot(env, payload),
     writePublicVacancySnapshot(env, vacancySnapshot),
@@ -1247,10 +1249,10 @@ async function publishFocusedScraperSources(env) {
     order: "created_at.desc,id.desc"
   }, 1000);
   const today = new Date().toISOString().slice(0, 10);
-  const liveSourceRows = (sourceRows || []).filter((row) => {
+  const liveSourceRows = filterVacanciesByQuality((sourceRows || []).filter((row) => {
     const closingDate = publicClosingDate(row.closing_date);
     return !closingDate || closingDate >= today;
-  });
+  }));
   const previousVacancySnapshot = await readPublicVacancySnapshot(env);
   if (!previousVacancySnapshot) throw new Error("Public vacancy snapshot is unavailable for focused publication");
   const sourceSet = new Set(sourceTypes);
@@ -1263,7 +1265,7 @@ async function publishFocusedScraperSources(env) {
   };
   const startupSnapshot = await readPublicStartupSnapshot(env);
   if (!startupSnapshot || !startupSnapshot.counts) throw new Error("Public startup snapshot is unavailable for focused publication");
-  const bizcommunityCount = (sourceRows || []).filter((row) => String(row.source_type) === "bizcommunity").length;
+  const bizcommunityCount = liveSourceRows.filter((row) => String(row.source_type) === "bizcommunity").length;
   const startupPayload = {
     ...startupSnapshot,
     generated_at: new Date().toISOString(),
@@ -1450,6 +1452,12 @@ async function syncOneAtsFeed(env, feed) {
     if (atsJobMatchesFilters(job, configuredIncludes, configuredExcludes) && !byRef.has(job.external_ref)) byRef.set(job.external_ref, job);
   }
   const jobs = [...byRef.values()];
+  const qualityHeld = jobs.filter((job) => !isVacancyQualityEligible({
+    title: job.title, company: job.company || feed.agency_name, location: job.location,
+    notes: job.description, link: job.link, agency_id: feed.agency_id,
+    remote: atsSourceType(feed) === "remote" || atsBool(job.remote) ? 1 : 0,
+    employment_type: job.employment_type, salary: job.salary
+  })).length;
   const existing = await env.DB.prepare("SELECT external_ref FROM vacancies WHERE ats_feed_id = ? AND external_ref IS NOT NULL").bind(feed.id).all();
   const existingRefs = (existing.results || []).map((row) => String(row.external_ref));
   for (let i = 0; i < jobs.length; i += ATS_BATCH_SIZE) {
@@ -1464,9 +1472,9 @@ async function syncOneAtsFeed(env, feed) {
     }
     for (let i = 0; i < statements.length; i += ATS_BATCH_SIZE) await env.DB.batch(statements.slice(i, i + ATS_BATCH_SIZE));
   }
-  const status = `${plan.skipped && !parsed.length ? "warn" : "ok"}:${jobs.length}/${parsed.length} removed:${plan.stale.length}${plan.skipped ? ` (${plan.skipped})` : ""}`;
+  const status = `${plan.skipped && !parsed.length ? "warn" : "ok"}:${jobs.length}/${parsed.length} held:${qualityHeld} removed:${plan.stale.length}${plan.skipped ? ` (${plan.skipped})` : ""}`;
   await env.DB.prepare("UPDATE agency_ats_feeds SET last_synced_at = ?, last_status = ? WHERE id = ?").bind(new Date().toISOString(), status, feed.id).run();
-  return { feed_id: feed.id, jobs: jobs.length, raw_items: parsed.length, removed: plan.stale.length, skipped_prune: plan.skipped || undefined };
+  return { feed_id: feed.id, jobs: jobs.length, quality_held: qualityHeld, raw_items: parsed.length, removed: plan.stale.length, skipped_prune: plan.skipped || undefined };
 }
 __name(syncOneAtsFeed, "syncOneAtsFeed");
 // feedId: sync exactly that feed. maxFeeds: sync only the N least-recently-synced feeds, which
@@ -1512,8 +1520,15 @@ async function handleAtsPush(request, env, origin) {
     await env.DB.prepare("UPDATE vacancies SET closing_date = ?, updated_at = ? WHERE ats_feed_id = ? AND external_ref = ?").bind(new Date().toISOString().slice(0, 10), new Date().toISOString(), feedId, externalRef).run();
     return json({ ok: true, status: "closed", external_ref: externalRef }, 200, origin);
   }
+  const sourceType = atsSourceType(feed);
+  const quality = evaluateVacancyQuality({
+    title, company: body.company || feed.agency_name, location: body.location,
+    notes: body.description || body.notes, link: body.link || body.url,
+    agency_id: feed.agency_id, remote: body.remote ?? (sourceType === "remote" ? "Remote" : 0),
+    employment_type: body.employment_type, salary: body.salary
+  });
   const id = await upsertAtsVacancy(env, feed, { external_ref: externalRef, title, company: body.company, location: body.location, description: body.description || body.notes, link: body.link || body.url, closing_date: body.closing_date, employment_type: body.employment_type, salary: body.salary, remote: body.remote });
-  return json({ ok: true, id, external_ref: externalRef, status: "active" }, 200, origin);
+  return json({ ok: true, id, external_ref: externalRef, status: quality.eligible ? "active" : "held", vacancy_quality: quality }, 200, origin);
 }
 __name(handleAtsPush, "handleAtsPush");
 
@@ -1604,12 +1619,12 @@ async function loadStartupDataFromD1(env) {
     generated_at: (/* @__PURE__ */ new Date()).toISOString(),
     agencies: agenciesR.results || [],
     branches: branchesR.results || [],
-    vacancies: vacanciesR.results || [],
+    vacancies: filterVacanciesByQuality(vacanciesR.results || []),
     employers: (employersR.results || []).map((employer) => ({
       ...employer,
       vacancy_count: employerCountMap[employer.id] || 0
     })),
-        featured_vacancies: (featuredVacanciesR.results || []).filter((v) => !v.featured_until || new Date(v.featured_until).getTime() >= Date.now()),
+        featured_vacancies: filterVacanciesByQuality((featuredVacanciesR.results || []).filter((v) => !v.featured_until || new Date(v.featured_until).getTime() >= Date.now())),
     counts: {
       agencies: (agenciesR.results || []).length,
       branches: (branchesR.results || []).length,
@@ -1854,12 +1869,12 @@ async function loadStartupData(env) {
     generated_at: (/* @__PURE__ */ new Date()).toISOString(),
     agencies: agencies.body || [],
     branches: branches.body || [],
-    vacancies: vacancies.body || [],
+    vacancies: filterVacanciesByQuality(vacancies.body || []),
     employers: (employers.body || []).map((employer) => ({
       ...employer,
       vacancy_count: employerCountMap[employer.id] || 0
     })),
-        featured_vacancies: (featuredVacancies.body || []).filter((v) => !v.featured_until || new Date(v.featured_until).getTime() >= Date.now()),
+        featured_vacancies: filterVacanciesByQuality((featuredVacancies.body || []).filter((v) => !v.featured_until || new Date(v.featured_until).getTime() >= Date.now())),
     counts: {
       agencies: Array.isArray(agencies.body) ? agencies.body.length : 0,
       branches: Array.isArray(branches.body) ? branches.body.length : 0,
@@ -2328,7 +2343,7 @@ async function startupResponse(request, env, ctx, origin) {
   // Public traffic must never use D1 as a cache validator or recovery source.
   // The scheduled sync publishes the authoritative R2 snapshot. Serving the
   // last good snapshot is safer than spending the account-wide D1 read budget.
-  const cacheKey = new Request(new URL("/api/startup?schema=edge-first-v18", request.url), { method: "GET" });
+  const cacheKey = new Request(new URL("/api/startup?schema=edge-first-v19", request.url), { method: "GET" });
   let dataVersion = 0;
   async function buildResponse(payload, cacheControl = "public, max-age=86400") {
     const body = JSON.stringify(payload);
@@ -2348,6 +2363,7 @@ async function startupResponse(request, env, ctx, origin) {
   }
   async function refreshAndCache() {
     let snapshot = await readPublicStartupSnapshot(env);
+    if (snapshot && Array.isArray(snapshot.vacancies)) snapshot = { ...snapshot, vacancies: filterVacanciesByQuality(snapshot.vacancies), featured_vacancies: filterVacanciesByQuality(snapshot.featured_vacancies || []) };
     // Rebuild the legacy snapshot once when it has the pre-classification
     // zero General aggregate. Normal requests continue to use R2 afterward.
     if (snapshot && Number(snapshot.counts?.general || 0) === 0) {
@@ -2466,7 +2482,7 @@ async function vacanciesResponse(request, env, ctx, origin) {
   const cacheUrl = new URL(request.url);
   // The R2 vacancy snapshot is refreshed by the scheduled sync. Do not make
   // every public vacancy request spend a D1 row read validating a version.
-  cacheUrl.searchParams.set("__schema", "edge-first-v8");
+  cacheUrl.searchParams.set("__schema", "edge-first-v9");
   cacheUrl.searchParams.sort();
   const cacheKey = new Request(cacheUrl.toString(), { method: "GET" });
   const dedicated = new Set(["himalayas", "adzuna", "retail", "shoprite", "picknpay", "woolworths", "truworths", "spar", "career_board", "bizcommunity", "remotive", "realworkfromanywhere", "himalayas-rss", "remote", "weworkremotely"]);
@@ -2503,6 +2519,7 @@ async function vacanciesResponse(request, env, ctx, origin) {
     const locationLower = location.toLowerCase();
     const professionLower = profession.toLowerCase();
     return (allRows || []).filter((row) => {
+      if (!isVacancyQualityEligible(row)) return false;
       const closingDate = publicClosingDate(row.closing_date);
       // Free-text values such as "ASAP" or "Open until filled" are not expiry dates.
       if (closingDate && closingDate < todayIso) return false;
@@ -2647,7 +2664,7 @@ async function adminVacanciesResponse(request, env, origin) {
   const page = hasMore ? rows.slice(0, limit) : rows;
   const last = page[page.length - 1];
   const nextCursor = hasMore && last ? `${last.created_at || ""}|${last.id || ""}` : null;
-  const response = json({ vacancies: page, next_cursor: nextCursor, limit }, 200, origin);
+  const response = json({ vacancies: page.map((row) => ({ ...row, vacancy_quality: evaluateVacancyQuality(row) })), next_cursor: nextCursor, limit }, 200, origin);
   response.headers.set("Cache-Control", "private, no-store");
   return response;
 }
@@ -3895,6 +3912,8 @@ var worker_default = {
         const agencyRows = await supabaseRpc(env, "verify_manager_token", { p_token: String(body.token) });
         const agencyRecord = Array.isArray(agencyRows) ? agencyRows[0] : null;
         if (!agencyRecord?.id) return json({ error: "Invalid manager link." }, 403, origin);
+        const quality = evaluateVacancyQuality({ ...body, agency_id: String(agencyRecord.id), employer_id: null, source_type: "manager" });
+        if (!quality.eligible) return json({ error: "Vacancy is incomplete or malformed and was not published.", vacancy_quality: quality }, 422, origin);
         const result = await supabaseRpc(env, "manager_add_vacancy", {
           p_token: String(body.token),
           p_vacancy_id: String(body.vacancy_id),
@@ -3931,6 +3950,8 @@ var worker_default = {
         const employerRows = await supabaseRpc(env, "verify_employer_manager_token", { p_token: String(body.token) });
         const employerRecord = Array.isArray(employerRows) ? employerRows[0] : null;
         if (!employerRecord?.id) return json({ error: "Invalid manager link." }, 403, origin);
+        const quality = evaluateVacancyQuality({ ...body, employer_id: String(employerRecord.id), source_type: "manager" });
+        if (!quality.eligible) return json({ error: "Vacancy is incomplete or malformed and was not published.", vacancy_quality: quality }, 422, origin);
         const result = await supabaseRpc(env, "manager_employer_add_vacancy", {
           p_token: String(body.token),
           p_vacancy_id: String(body.vacancy_id),

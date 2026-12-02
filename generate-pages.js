@@ -570,7 +570,8 @@ ${footerHtml()}
 }
 
 // ---------- committed public data ----------
-function fetchAll() {
+async function fetchAll() {
+  const { filterVacanciesByQuality } = await import('./vacancy-quality.mjs');
   const dataDir = path.join(__dirname, 'data');
   const snapshotPath = path.join(dataDir, 'startup.json');
   const notesPath = path.join(dataDir, 'vacancy-notes.json');
@@ -591,7 +592,7 @@ function fetchAll() {
     ...vacancy,
     notes: vacancy.notes || notes[String(vacancy.id)] || '',
   }));
-  return { agencies: snapshot.agencies, branches: snapshot.branches, vacancies, employers: Array.isArray(snapshot.employers) ? snapshot.employers : [] };
+  return { agencies: snapshot.agencies, branches: snapshot.branches, vacancies: filterVacanciesByQuality(vacancies), employers: Array.isArray(snapshot.employers) ? snapshot.employers : [] };
 }
 
 // ---------- page builders ----------

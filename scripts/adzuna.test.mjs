@@ -95,12 +95,13 @@ test("route: success, upstream auth failure, rate limit and bad shape", async ()
   const req = new Request("https://w.example/api/jobs/adzuna?keywords=welder");
   try {
     let seen;
-    globalThis.fetch = async (url) => { seen = String(url); return new Response(JSON.stringify({ count: 1, results: [{ title: "Welder", redirect_url: "https://a.example/1" }] }), { status: 200 }); };
+    globalThis.fetch = async (url) => { seen = String(url); return new Response(JSON.stringify({ count: 1, results: [{ title: "Welder", company: { display_name: "Acme" }, location: { display_name: "Durban" }, description: "Operate workshop equipment, inspect materials, maintain accurate job records, follow safety procedures, and coordinate tasks with the production team. Related experience is preferred.", redirect_url: "https://a.example/1" }] }), { status: 200 }); };
     const res = await adzunaSearchResponse(req, env, null, json);
     assert.equal(res.status, 200);
     const body = await res.json();
     assert.equal(body.ok, true);
     assert.equal(body.jobs[0].title, "Welder");
+    assert.equal(body.quality_filtered_count, 0);
     assert.equal(new URL(seen).searchParams.get("app_id"), "id");
     assert.ok(!JSON.stringify(body).includes("key"));
 
@@ -113,4 +114,19 @@ test("route: success, upstream auth failure, rate limit and bad shape", async ()
   } finally {
     globalThis.fetch = realFetch;
   }
+});
+
+test("route: incomplete Adzuna jobs are filtered before being returned", async () => {
+  const realFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async () => new Response(JSON.stringify({ count: 2, results: [
+      { title: "Generic role", redirect_url: "https://a.example/1" },
+      { title: "Store Manager", company: { display_name: "Acme" }, location: { display_name: "Cape Town" }, description: "Lead the retail team, manage stock, support customers, schedule shifts, maintain store standards, and report daily performance across the branch.", redirect_url: "https://a.example/2" }
+    ] }), { status: 200 });
+    const res = await adzunaSearchResponse(new Request("https://w.example/api/jobs/adzuna?keywords=manager"), { ADZUNA_APP_ID: "id", ADZUNA_APP_KEY: "key" }, null, json);
+    const body = await res.json();
+    assert.equal(body.jobs.length, 1);
+    assert.equal(body.jobs[0].title, "Store Manager");
+    assert.equal(body.quality_filtered_count, 1);
+  } finally { globalThis.fetch = realFetch; }
 });

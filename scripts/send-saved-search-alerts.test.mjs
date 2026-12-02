@@ -3,7 +3,11 @@ import assert from 'node:assert/strict';
 import { matchesSearch, buildDigest } from './send-saved-search-alerts.mjs';
 
 const s = { query: 'forklift driver', location: 'durban', remote: '', experience: '', last_checked_at: '2026-09-28T00:00:00Z', unsubscribe_token: 'tok' };
-const v = { title: 'Forklift Driver', company: 'ABC', location: 'Durban, KZN', created_at: '2026-09-29T08:00:00Z' };
+const v = {
+  title: 'Forklift Driver', company: 'ABC', location: 'Durban, KZN',
+  notes: 'Operate forklifts safely, load and unload deliveries, complete daily equipment checks, maintain warehouse records, and follow site safety procedures. Valid licence required.',
+  link: 'https://example.com/apply', created_at: '2026-09-29T08:00:00Z'
+};
 
 test('matches all terms + location, only after last check', () => {
   assert.equal(matchesSearch(s, v), true);
@@ -14,6 +18,10 @@ test('matches all terms + location, only after last check', () => {
 test('skips expired vacancies and honours remote filter', () => {
   assert.equal(matchesSearch(s, { ...v, closing_date: '2020-01-01' }), false);
   assert.equal(matchesSearch({ ...s, remote: 'Remote' }, v), false);
+});
+test('holds vacancies without substantial details or an application route', () => {
+  assert.equal(matchesSearch(s, { ...v, notes: 'Great opportunity.' }), false);
+  assert.equal(matchesSearch(s, { ...v, link: '', email: '', phone: '' }), false);
 });
 test('digest escapes HTML and includes unsubscribe link', () => {
   const d = buildDigest(s, [{ ...v, title: '<b>x</b>' }]);

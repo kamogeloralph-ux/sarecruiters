@@ -16,6 +16,7 @@ import { getPoolCandidateCount, openPostJobSheet, poolCache, poolCandidateCount,
 import { renderRestoredScreenContent, setRetryBanner, showToast, vacancyOverviewExtraRows } from './app-ui.js';
 import { enterManagerMode, renderManagerMode, renderSmartManager } from './app-manager.js';
 import { enterEmployerManagerMode, renderEmployerManagerMode } from './app-manager-employer.js';
+import { filterVacanciesByQuality } from './vacancy-quality.mjs';
 
 
 // ===== Data: AGENCIES (live Supabase table that works) =====
@@ -815,6 +816,10 @@ function vacancyPageKey(params) {
     return params[k] !== undefined && params[k] !== null && params[k] !== '';
   }).sort().map(function(k) { return k + '=' + String(params[k]); }).join('&');
 }
+function qualityFilteredVacancyPage(payload) {
+  if (!payload || !Array.isArray(payload.vacancies)) return payload;
+  return Object.assign({}, payload, { vacancies: filterVacanciesByQuality(payload.vacancies) });
+}
 async function fetchVacancyPageOnce(url, timeoutMs) {
   var controller = typeof AbortController === 'function' ? new AbortController() : null;
   var timer = controller ? setTimeout(function() { controller.abort(); }, timeoutMs) : null;
@@ -845,10 +850,11 @@ export async function fetchVacancyPageFromWorker(params) {
   if (R2_WORKER_URL) {
     var key = vacancyPageKey(params);
     var hit = vacancyPageCache[key];
-    if (hit && Date.now() - hit.at < VACANCY_PAGE_CACHE_TTL_MS) return hit.payload;
+    if (hit && Date.now() - hit.at < VACANCY_PAGE_CACHE_TTL_MS) return qualityFilteredVacancyPage(hit.payload);
     try {
       if (!vacancyPageInflight[key]) {
         vacancyPageInflight[key] = fetchVacancyPageFromNetwork(params).then(function(payload) {
+          payload = qualityFilteredVacancyPage(payload);
           vacancyPageCache[key] = { at: Date.now(), payload: payload };
           return payload;
         }).finally(function() { delete vacancyPageInflight[key]; });
@@ -856,13 +862,14 @@ export async function fetchVacancyPageFromWorker(params) {
       return await vacancyPageInflight[key];
     } catch(e) {
       // A stale copy beats a spinner or an error when the network is slow or down.
-      if (hit) return hit.payload;
+      if (hit) return qualityFilteredVacancyPage(hit.payload);
       console.warn('vacancy page unavailable', e && e.message);
     }
   }
   if (window.__saStaticData) {
     var sourceNames = params && params.source ? String(params.source).split(',') : null;
     var rows = (staticVacanciesCache || []).filter(function(v) {
+      if (!filterVacanciesByQuality([v]).length) return false;
       if (sourceNames && sourceNames.length && sourceNames.indexOf(String(v.source_type || '')) === -1) return false;
       if (params.scope === 'general' && !isGeneralDirectoryVacancy(v)) return false;
       if (params.location && String(v.location || '').toLowerCase().indexOf(String(params.location).toLowerCase()) === -1) return false;
@@ -1368,6 +1375,9 @@ export async function loadAll(options) {
   // from the same Worker inventory used by public vacancy folders and the
   // admin mirror, so new cards appear without waiting for a static snapshot.
   startup = await refreshLiveVacancyPreview(startup);
+  if (startup && Array.isArray(startup.vacancies)) startup = Object.assign({}, startup, {
+    vacancies: filterVacanciesByQuality(startup.vacancies)
+  });
   window.__saStartupPayload = startup;
   window.__saStaticData = (startup && startup.schema === 1 && Array.isArray(startup.vacancies)) ? startup : null;
   if (window.__saStaticData) set_staticVacanciesCache( filterExpiredVacancies(startup.vacancies || []));

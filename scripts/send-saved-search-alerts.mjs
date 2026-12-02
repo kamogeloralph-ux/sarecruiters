@@ -1,9 +1,12 @@
 // Emails each user the new vacancies (since their last check) matching their saved searches.
 // Runs on a schedule; needs SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, RESEND_API_KEY, EMAIL_FROM.
+import { isVacancyQualityEligible } from '../vacancy-quality.mjs';
+
 const SITE = 'https://sa-recruiters.co.za';
 const norm = (s) => String(s || '').toLowerCase();
 
 export function matchesSearch(search, v) {
+  if (!isVacancyQualityEligible(v)) return false;
   if (v.created_at && search.last_checked_at && !(new Date(v.created_at) > new Date(search.last_checked_at))) return false;
   if (v.closing_date && new Date(v.closing_date) < new Date(new Date().toDateString())) return false;
   const hay = norm([v.title, v.company, v.location, v.notes].join(' '));
@@ -37,7 +40,7 @@ async function main() {
   const searches = await get('saved_searches?active=eq.true&select=*&limit=2000');
   if (!searches.length) return console.log('No active saved searches');
   const since = searches.map((s) => s.last_checked_at).sort()[0];
-  const vacancies = await get(`vacancies?created_at=gt.${encodeURIComponent(since)}&order=created_at.desc&limit=1000&select=id,title,company,location,notes,link,remote,experience_level,closing_date,created_at`);
+  const vacancies = await get(`vacancies?created_at=gt.${encodeURIComponent(since)}&order=created_at.desc&limit=1000&select=id,title,company,agency_id,employer_id,location,notes,link,email,phone,remote,salary,hours,work_schedule,employment_type,contract_type,experience_level,closing_date,created_at`);
   const runStart = new Date().toISOString();
   let sent = 0;
   for (const s of searches) {

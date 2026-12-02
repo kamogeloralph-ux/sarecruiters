@@ -2468,6 +2468,7 @@ function buildVacancyDetailsHtml(v){
   var ag = agencyById(v.agency_id);
   var emp = v.employer_id ? employerById(v.employer_id) : null;
   var details = '';
+  if(v.vacancy_quality && !v.vacancy_quality.eligible) details += '<div class="det-row"><span class="det-label">Quality hold:</span> '+escapeHtml((v.vacancy_quality.flag_labels||v.vacancy_quality.flags||[]).join(', '))+'</div>';
   if(ag && ag.name) details += '<div class="det-row"><span class="det-label">Agency:</span> '+escapeHtml(ag.name)+'</div>';
   if(emp && emp.name) details += '<div class="det-row"><span class="det-label">Employer:</span> '+escapeHtml(emp.name)+(emp.verified?' ✓ Verified':'')+'</div>';
   if(v.company) details += '<div class="det-row"><span class="det-label">Company:</span> '+escapeHtml(v.company)+'</div>';
@@ -2528,10 +2529,12 @@ function renderVacancies(){
   el.innerHTML = shown.map(function(v){
     var ag = agencyById(v.agency_id);
     var emp = v.employer_id ? employerById(v.employer_id) : null;
+    var quality = v.vacancy_quality;
+    var qualityBadge = quality && !quality.eligible ? '<span class="badge" style="background:#fff2dc;color:#9a5800" title="'+escapeHtml((quality.flag_labels||quality.flags||[]).join(', '))+'">Quality hold · '+(quality.flags||[]).length+'</span>' : '';
     var sub = [v.location, v.company, (ag&&ag.name), (emp&&emp.name?emp.name+' (Employer)':null), v.closing_date?('closes '+v.closing_date):null].filter(Boolean).join(' · ');
     return '<div class="row-item" data-vid="'+v.id+'" onclick="toggleVacancyRow(this)">'+
       '<div class="row-avatar" style="background:linear-gradient(145deg,#d97706,#b45309)"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></div>'+
-      '<div class="row-main"><div class="row-title">'+escapeHtml(v.title||'Untitled role')+' '+(v.is_featured?'<span class="admin-featured-badge">Featured</span>':'')+' '+vacancyExpiryBadge(v)+'</div><div class="row-sub">'+escapeHtml(sub||'no details')+'</div></div>'+
+      '<div class="row-main"><div class="row-title">'+escapeHtml(v.title||'Untitled role')+' '+(v.is_featured?'<span class="admin-featured-badge">Featured</span>':'')+' '+vacancyExpiryBadge(v)+' '+qualityBadge+'</div><div class="row-sub">'+escapeHtml(sub||'no details')+'</div></div>'+
       '<div class="row-actions-inline">'+
         '<button class="minibtn" onclick="stopProp(event);openVacancySheet(\''+v.id+'\')" title="Edit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z"/></svg></button>'+
         '<button class="minibtn danger" onclick="stopProp(event);deleteVacancy(\''+v.id+'\')" title="Delete"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button>'+

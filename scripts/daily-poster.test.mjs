@@ -10,7 +10,9 @@ const { pickPosterOfTheDay } = await import('./generate-daily-poster.mjs');
 
 const now = new Date('2026-11-10T05:00:00Z');
 const row = (id, hoursAgo, extra = {}) => ({
-  id, title: `Job ${id}`, company: 'Co', link: 'https://example.com/' + id,
+  id, title: `Job ${id}`, company: 'Co', location: 'Durban',
+  notes: 'Prepare daily reports, coordinate with the operations team, maintain accurate records, and follow established workplace safety procedures. Previous related experience is preferred.',
+  link: 'https://example.com/' + id,
   created_at: new Date(now - hoursAgo * 3600e3).toISOString(), ...extra,
 });
 

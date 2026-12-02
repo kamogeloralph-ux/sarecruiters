@@ -22,6 +22,8 @@
 //  scripts/adzuna.test.mjs.
 // ============================================================================
 
+import { isVacancyQualityEligible } from "../vacancy-quality.mjs";
+
 const API_BASE = "https://api.adzuna.com/v1/api/jobs";
 const DEFAULT_COUNTRY = "za";
 const DEFAULT_PAGE_SIZE = 10;
@@ -225,6 +227,13 @@ export async function adzunaSearchResponse(request, env, origin, json) {
     console.warn("adzuna reply rejected", err && err.message);
     return fail(json, origin, 502, "Job search is temporarily unavailable.");
   }
+
+  const mappedCount = result.jobs.length;
+  result.jobs = result.jobs.filter((job) => isVacancyQualityEligible({
+    title: job.title, company: job.company, location: job.location,
+    notes: job.description, link: job.url, salary: job.salary
+  }));
+  result.quality_filtered_count = mappedCount - result.jobs.length;
 
   if (cache) {
     try {

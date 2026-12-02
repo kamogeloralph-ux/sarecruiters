@@ -81,8 +81,13 @@ test('fresh SEO exporter paginates every row, filters expired listings, and reje
   const fakeFetch = async (url) => {
     calls.push(String(url));
     if (String(url).endsWith('/api/startup')) return Response.json({ agencies: [{ id: 'a' }], branches: [], counts: { candidates: 0 }, generated_at: now });
-    if (calls.length === 2) return Response.json({ vacancies: [{ id: '1' }, { id: '2', closing_date: '2000-01-01' }], next_cursor: 'cursor-2' });
-    return Response.json({ vacancies: [{ id: '3' }], next_cursor: null });
+    const valid = (id, extra = {}) => ({
+      id, title: 'Operations Coordinator', company: 'Acme', location: 'Durban',
+      notes: 'Coordinate daily schedules, communicate with suppliers, maintain accurate operational records, support the branch team, and follow workplace safety procedures.',
+      link: `https://example.com/apply/${id}`, ...extra
+    });
+    if (calls.length === 2) return Response.json({ vacancies: [valid('1'), valid('2', { closing_date: '2000-01-01' })], next_cursor: 'cursor-2' });
+    return Response.json({ vacancies: [valid('3')], next_cursor: null });
   };
   const snapshot = await fetchFreshSeoSnapshot(fakeFetch, 'https://worker.example');
   assert.equal(snapshot.vacancies.length, 2);
@@ -101,7 +106,11 @@ test('fresh SEO exporter retries transient Worker 503 responses with bounded bac
     if (String(url).endsWith('/api/startup')) return Response.json({ agencies: [], branches: [], counts: { candidates: 0 }, generated_at: now });
     vacancyAttempts++;
     if (vacancyAttempts < 3) return new Response('temporarily unavailable', { status: 503 });
-    return Response.json({ vacancies: [{ id: 'live' }], next_cursor: null });
+    return Response.json({ vacancies: [{
+      id: 'live', title: 'Operations Coordinator', company: 'Acme', location: 'Durban',
+      notes: 'Coordinate daily schedules, communicate with suppliers, maintain accurate operational records, support the branch team, and follow workplace safety procedures.',
+      link: 'https://example.com/apply/live'
+    }], next_cursor: null });
   };
   const snapshot = await fetchFreshSeoSnapshot(fakeFetch, 'https://worker.example');
   assert.equal(vacancyAttempts, 3);
