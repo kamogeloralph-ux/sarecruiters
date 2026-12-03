@@ -701,6 +701,17 @@ __name(publicUrlFor, "publicUrlFor");
 // degree, not a new kind of staleness.
 var STARTUP_CACHE_TTL = 3600;
 var STARTUP_STALE_TTL = 10800;
+var STARTUP_REFRESH_RETRY_MS = 60 * 1000;
+var startupRefreshPromise = null;
+var startupRefreshLastAttemptAt = 0;
+function sharedStartupRefresh(refresh) {
+  if (startupRefreshPromise) return startupRefreshPromise;
+  if (Date.now() - startupRefreshLastAttemptAt < STARTUP_REFRESH_RETRY_MS) return Promise.resolve(null);
+  startupRefreshLastAttemptAt = Date.now();
+  startupRefreshPromise = Promise.resolve().then(refresh).finally(() => { startupRefreshPromise = null; });
+  return startupRefreshPromise;
+}
+__name(sharedStartupRefresh, "sharedStartupRefresh");
 var PUBLIC_STARTUP_SNAPSHOT_KEY = "snapshots/public-startup-v2-employer-vacancies.json";
 var PUBLIC_VACANCY_SNAPSHOT_KEY = "snapshots/public-vacancies-v1.json";
 var PUBLIC_POSTERS_SNAPSHOT_KEY = "snapshots/public-posters-v1.json";
@@ -741,9 +752,10 @@ async function readPublicVacancySnapshot(env) {
 __name(readPublicVacancySnapshot, "readPublicVacancySnapshot");
 async function writePublicVacancySnapshot(env, payload) {
   if (!env.MEDIA_BUCKET) return false;
-  await env.MEDIA_BUCKET.put(PUBLIC_VACANCY_SNAPSHOT_KEY, JSON.stringify(payload), {
+  const publishedPayload = { ...payload, quality_filtered: true };
+  await env.MEDIA_BUCKET.put(PUBLIC_VACANCY_SNAPSHOT_KEY, JSON.stringify(publishedPayload), {
     httpMetadata: { contentType: "application/json; charset=utf-8", cacheControl: "public, max-age=300" },
-    customMetadata: { generated_at: payload.generated_at || new Date().toISOString() }
+    customMetadata: { generated_at: publishedPayload.generated_at || new Date().toISOString() }
   });
   return true;
 }
@@ -761,6 +773,30 @@ async function invalidatePublicInventoryCaches(env) {
   ]);
 }
 __name(invalidatePublicInventoryCaches, "invalidatePublicInventoryCaches");
+async function publishPublicEmployerDirectory(env) {
+  if (!env.DB || !env.MEDIA_BUCKET) throw new Error("Public employer snapshot storage is unavailable.");
+  const snapshot = await readPublicStartupSnapshot(env);
+  if (!snapshot || !Array.isArray(snapshot.employers)) throw new Error("Public startup snapshot is unavailable.");
+  const result = await env.DB.prepare(
+    "SELECT id,name,industry,website,contact,email,location,address,photo,verified,created_at FROM employers ORDER BY created_at DESC"
+  ).all();
+  const vacancyCounts = new Map(snapshot.employers.map((employer) => [String(employer.id), Number(employer.vacancy_count) || 0]));
+  const employers = (result.results || []).map((employer) => ({
+    ...employer,
+    vacancy_count: vacancyCounts.get(String(employer.id)) || 0
+  }));
+  const payload = {
+    ...snapshot,
+    generated_at: new Date().toISOString(),
+    data_version: await readPublicDataVersion(env),
+    employers,
+    counts: { ...(snapshot.counts || {}), employers: employers.length }
+  };
+  await writePublicStartupSnapshot(env, payload);
+  await invalidatePublicInventoryCaches(env);
+  return { count: employers.length, data_version: payload.data_version };
+}
+__name(publishPublicEmployerDirectory, "publishPublicEmployerDirectory");
 async function readPublicJsonSnapshot(env, key, field) {
   if (!env.MEDIA_BUCKET) return null;
   try {
@@ -818,7 +854,7 @@ async function buildPublicVacancySnapshot(env) {
     return Number.isNaN(parsed) || parsed >= startOfToday;
   });
   const vacancies = filterVacanciesByQuality(live).map((row) => ({ ...row, profession_group: classifyProfession(row) }));
-  return { generated_at: new Date().toISOString(), vacancies, profession_counts: professionCounts(vacancies) };
+  return { generated_at: new Date().toISOString(), vacancies, profession_counts: professionCounts(vacancies), quality_filtered: true };
 }
 __name(buildPublicVacancySnapshot, "buildPublicVacancySnapshot");
 async function buildPublicVacancySnapshotFromSupabase(env) {
@@ -855,7 +891,7 @@ async function buildPublicVacancySnapshotFromSupabase(env) {
   }
   const seen = new Set((live || []).map((row) => String(row.id)));
   const vacancies = filterVacanciesByQuality([...(live || []), ...atsRows.filter((row) => !seen.has(String(row.id)))]).map((row) => ({ ...row, profession_group: classifyProfession(row) }));
-  return { generated_at: new Date().toISOString(), vacancies, profession_counts: professionCounts(vacancies) };
+  return { generated_at: new Date().toISOString(), vacancies, profession_counts: professionCounts(vacancies), quality_filtered: true };
 }
 __name(buildPublicVacancySnapshotFromSupabase, "buildPublicVacancySnapshotFromSupabase");
 var STARTUP_VACANCY_PAGE_SIZE = 1e3;
@@ -2351,10 +2387,13 @@ async function startupResponse(request, env, ctx, origin) {
     return new Response(body, { headers: {
       "Content-Type": "application/json; charset=utf-8", "Cache-Control": cacheControl,
       "X-Data-Version": String(version), "Access-Control-Allow-Origin": "*",
+      "X-Snapshot-Generated-At": String(payload?.generated_at || ""),
       "Access-Control-Allow-Methods": "GET,OPTIONS", "Access-Control-Allow-Headers": "Content-Type"
     }});
   }
   function clientResponse(response) {
+    const cachedVersion = response.headers.get("X-Data-Version");
+    if (cachedVersion !== null) dataVersion = Number(cachedVersion) || 0;
     const headers = new Headers(response.headers);
     headers.set("Cache-Control", "public, max-age=60");
     headers.set("X-Data-Version", String(dataVersion));
@@ -2389,21 +2428,29 @@ async function startupResponse(request, env, ctx, origin) {
   }
   const cached = await cache.match(cacheKey, { ignoreMethod: true });
   if (cached) {
-    try {
-      const payload = await cached.clone().json();
-      const ageSeconds = (Date.now() - new Date(payload.generated_at).getTime()) / 1e3;
-      if (ageSeconds < STARTUP_CACHE_TTL) return clientResponse(cached);
-      if (ageSeconds < STARTUP_STALE_TTL) {
-        ctx.waitUntil(refreshAndCache().catch(() => {}));
-        return clientResponse(cached);
-      }
-      // Keep the last good response available even beyond the normal stale
-      // window. Do not fall through to D1 just because a snapshot is old.
+    const generatedAt = cached.headers.get("X-Snapshot-Generated-At");
+    const generatedAtMs = generatedAt ? Date.parse(generatedAt) : Number.NaN;
+    if (!Number.isFinite(generatedAtMs)) {
+      // A legacy cache entry has no timestamp header. Serve it without parsing
+      // the full JSON body, and refresh once in the background.
+      ctx.waitUntil(sharedStartupRefresh(refreshAndCache).catch(() => {}));
       const stale = clientResponse(cached);
       stale.headers.set("X-Data-Stale", "true");
-      stale.headers.set("Cache-Control", "public, max-age=60");
       return stale;
-    } catch (e) { /* malformed/legacy cache; rebuild */ }
+    }
+    const ageSeconds = (Date.now() - generatedAtMs) / 1e3;
+    if (ageSeconds < STARTUP_CACHE_TTL) return clientResponse(cached);
+    if (ageSeconds < STARTUP_STALE_TTL) {
+      ctx.waitUntil(sharedStartupRefresh(refreshAndCache).catch(() => {}));
+      return clientResponse(cached);
+    }
+    // Keep the last good response available even beyond the normal stale
+    // window, while still retrying refresh at most once per minute.
+    ctx.waitUntil(sharedStartupRefresh(refreshAndCache).catch(() => {}));
+    const stale = clientResponse(cached);
+    stale.headers.set("X-Data-Stale", "true");
+    stale.headers.set("Cache-Control", "public, max-age=60");
+    return stale;
   }
   try { return clientResponse(await buildResponse(await refreshAndCache(), "no-store")); }
   catch (error) { return json({ error: "Startup data unavailable", detail: error.message }, 502, origin); }
@@ -2485,6 +2532,8 @@ async function vacanciesResponse(request, env, ctx, origin) {
   cacheUrl.searchParams.set("__schema", "edge-first-v9");
   cacheUrl.searchParams.sort();
   const cacheKey = new Request(cacheUrl.toString(), { method: "GET" });
+  const requestedSources = source.split(",").map((item) => item.trim()).filter(Boolean).slice(0, 20);
+  const requestedSourceSet = new Set(requestedSources);
   const dedicated = new Set(["himalayas", "adzuna", "retail", "shoprite", "picknpay", "woolworths", "truworths", "spar", "career_board", "bizcommunity", "remotive", "realworkfromanywhere", "himalayas-rss", "remote", "weworkremotely"]);
   function clientResponse(cachedResponse) {
     const headers = new Headers(cachedResponse.headers);
@@ -2504,13 +2553,13 @@ async function vacanciesResponse(request, env, ctx, origin) {
     const startupSnapshot = await readPublicStartupSnapshot(env);
     return startupSnapshot ? { ...startupSnapshot, __startupFallback: true } : null;
   });
+  if (snapshot && !snapshot.profession_counts) snapshot.profession_counts = professionCounts(snapshot.vacancies || []);
   const usedStartupFallback = !!(snapshot && snapshot.__startupFallback);
   // A snapshot is always preferable to a fresh D1 query for public traffic.
   // The scheduled sync is responsible for refreshing it; stale data is safer
   // than exhausting the account-wide D1 rows-read allowance.
   const snapshotFresh = !!snapshot && Array.isArray(snapshot.vacancies);
-  const filterRows = (allRows) => {
-    const sources = source.split(",").map((item) => item.trim()).filter(Boolean).slice(0, 20);
+  const filterRows = (allRows, alreadyQualityFiltered = false) => {
     const cursorSeparator = cursor.indexOf("|");
     const cursorCreated = cursorSeparator >= 0 ? cursor.slice(0, cursorSeparator) : cursor;
     const cursorId = cursorSeparator >= 0 ? cursor.slice(cursorSeparator + 1) : "";
@@ -2519,7 +2568,10 @@ async function vacanciesResponse(request, env, ctx, origin) {
     const locationLower = location.toLowerCase();
     const professionLower = profession.toLowerCase();
     return (allRows || []).filter((row) => {
-      if (!isVacancyQualityEligible(row)) return false;
+      // Apply cheap/selective criteria before the regular-expression-heavy
+      // quality audit. Source folders previously audited every vacancy in the
+      // snapshot, even when only a few rows could match the requested sources.
+      if (requestedSourceSet.size && !requestedSourceSet.has(String(row.source_type || "")) && !requestedSourceSet.has(String(row.ats_feed_id || ""))) return false;
       const closingDate = publicClosingDate(row.closing_date);
       // Free-text values such as "ASAP" or "Open until filled" are not expiry dates.
       if (closingDate && closingDate < todayIso) return false;
@@ -2541,23 +2593,21 @@ async function vacanciesResponse(request, env, ctx, origin) {
       const isGeneralRow = !row.employer_id && !isDedicatedRow && !isGenericAts && !isAgencyOwnedRow;
       if (scope === "general" && !isGeneralRow) return false;
       if (scope === "agency" && !isAgencyOwnedRow) return false;
-      if (sources.length && !sources.includes(String(row.source_type || "")) && !sources.includes(String(row.ats_feed_id || ""))) return false;
       // The ATS folder lists generic ATS rows only; feeds that belong to Remote jobs stay there.
-      if (sources.length === 1 && sources[0] === "ats" && isDedicatedRow) return false;
+      if (requestedSources.length === 1 && requestedSources[0] === "ats" && isDedicatedRow) return false;
       if (cursorCreated && !(String(row.created_at || "") < cursorCreated || (String(row.created_at || "") === cursorCreated && String(row.id || "") < cursorId))) return false;
-      return true;
+      return alreadyQualityFiltered || isVacancyQualityEligible(row);
     });
   };
   let rows;
   let alreadyPaged = false;
   if (snapshotFresh) {
-    rows = filterRows(snapshot.vacancies);
+    rows = filterRows(snapshot.vacancies, !usedStartupFallback && snapshot.quality_filtered === true);
     // The R2 vacancy snapshot is the complete public inventory (published from the D1
     // mirror), so folder requests are answered from it directly. A rebuild from the
     // authoritative store is only attempted when the dedicated snapshot is missing
     // (startup-snapshot fallback), when the requested source has no rows at all in it,
     // or when General has none; it is shared across requests, time-boxed and cached.
-    const requestedSources = source.split(",").map((item) => item.trim()).filter(Boolean).slice(0, 20);
     const snapshotHasSource = !requestedSources.length || snapshot.vacancies.some((row) =>
       requestedSources.includes(String(row.source_type || "")) || requestedSources.includes(String(row.ats_feed_id || "")));
     const needsGeneralRecovery = scope === "general" && !rows.some((row) => {
@@ -2572,7 +2622,7 @@ async function vacanciesResponse(request, env, ctx, origin) {
         ? await recoverAuthoritativeVacancies(env, "d1", () => buildPublicVacancySnapshot(env))
         : await recoverAuthoritativeVacancies(env, "supabase", () => buildPublicVacancySnapshotFromSupabase(env));
       if (authoritative && Array.isArray(authoritative.vacancies)) {
-        const recovered = filterRows(authoritative.vacancies);
+        const recovered = filterRows(authoritative.vacancies, authoritative.quality_filtered === true);
         if (recovered.length || needsGeneralRecovery) rows = recovered;
       }
     }
@@ -2612,7 +2662,8 @@ async function adminVacanciesResponse(request, env, origin) {
   const remote = String(url.searchParams.get("remote") || "").trim().slice(0, 30);
   const experience = String(url.searchParams.get("experience") || "").trim().slice(0, 60);
   const includeExpired = url.searchParams.get("include_expired") !== "0";
-  const limit = Math.min(Math.max(Number(url.searchParams.get("limit") || 200) || 200, 1), 500);
+  const ADMIN_VACANCY_MAX_PAGE_SIZE = 50;
+  const limit = Math.min(Math.max(Number(url.searchParams.get("limit") || ADMIN_VACANCY_MAX_PAGE_SIZE) || ADMIN_VACANCY_MAX_PAGE_SIZE, 1), ADMIN_VACANCY_MAX_PAGE_SIZE);
   const cursor = String(url.searchParams.get("cursor") || "");
   const cursorSeparator = cursor.indexOf("|");
   const cursorCreated = cursorSeparator >= 0 ? cursor.slice(0, cursorSeparator) : cursor;
@@ -2686,6 +2737,7 @@ async function adminD1WriteThroughResponse(request, env, origin) {
       const ids = (Array.isArray(body.ids) ? body.ids : [body.id]).map((id) => String(id ?? "").trim());
       if (!ids.length || ids.length > 200 || ids.some((id) => !id || id.length > 256)) return json({ error: "Missing or invalid row keys." }, 400, origin);
       await env.DB.batch([...ids.map((id) => env.DB.prepare(`DELETE FROM ${table} WHERE ${spec.key} = ?`).bind(id)), publicDataVersionBumpStatement(env)]);
+      if (table === "employers") await publishPublicEmployerDirectory(env);
       return json({ ok: true, table, ids, data_version: await readPublicDataVersion(env) }, 200, origin);
     }
     if (operation !== "upsert") return json({ error: "Unsupported operation." }, 400, origin);
@@ -2707,6 +2759,7 @@ async function adminD1WriteThroughResponse(request, env, origin) {
     }
     statements.push(publicDataVersionBumpStatement(env));
     await env.DB.batch(statements);
+    if (table === "employers") await publishPublicEmployerDirectory(env);
     return json({ ok: true, table, ids, data_version: await readPublicDataVersion(env) }, 200, origin);
   } catch (error) {
     console.error("Admin D1 write-through failed", table, error);

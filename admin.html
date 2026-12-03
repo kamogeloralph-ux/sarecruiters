@@ -485,9 +485,9 @@ body.admin-shell{background:var(--bg)}
 
       <!-- EMPLOYERS -->
       <section class="section section-manage" id="sec-employers">
-        <div class="section-head"><button class="back-btn" onclick="goHome()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>Home</button><h2>Employers</h2><div class="spacer"></div><button class="minibtn" onclick="regenerateAllEmployerTokens()" title="Use once after running SMART_MANAGER_SETUP.sql">Regenerate ALL tokens</button><button class="minibtn ok" onclick="openEmployerSheet()">+ Register employer</button></div>
+        <div class="section-head"><button class="back-btn" onclick="goHome()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>Home</button><h2>Hiring companies</h2><div class="spacer"></div><button class="minibtn" onclick="regenerateAllEmployerTokens()" title="Use once after running SMART_MANAGER_SETUP.sql">Regenerate ALL tokens</button><button class="minibtn ok" onclick="openEmployerSheet()">+ Register hiring company</button></div>
         <div class="muted" style="margin-bottom:14px">Companies that post their own vacancies directly (separate from the agency directory). Their jobs also show up in the Vacancies list once posted.</div>
-        <input class="search" id="emp-search" placeholder="Search name, industry, location..." oninput="renderEmployers()">
+        <input class="search" id="emp-search" placeholder="Search hiring companies, industry, location..." oninput="renderEmployers()">
         <div id="emp-list"></div>
       </section>
 
@@ -917,7 +917,7 @@ var loadState = { agencies:'loading', branches:'loading', vacancies:'loading', e
 var loadErrors = {};
 var restoredFlags = {};
 var vacancyProgress = 0;
-var LOAD_LABELS = { agencies:'Agencies', branches:'Branches', vacancies:'Vacancies', employers:'Employers', aux:'Reports, CV Box & media' };
+var LOAD_LABELS = { agencies:'Agencies', branches:'Branches', vacancies:'Vacancies', employers:'Hiring companies', aux:'Reports, CV Box & media' };
 function resetLoadState(){ Object.keys(loadState).forEach(function(k){ loadState[k]='loading'; }); loadErrors={}; restoredFlags={}; vacancyProgress=0; }
 function dsShown(k){ return loadState[k]==='ok' || !!restoredFlags[k] || (k==='vacancies' && vacancyProgress>0); }
 function withTimeout(promise, ms, label){
@@ -1308,15 +1308,15 @@ async function getBranches(){
   return res.data || [];
 }
 async function getVacancies(onProgress){
-  // Pages through the Worker's D1 endpoint (max 500 rows per request). Rows are
+  // Pages through the Worker's D1 endpoint (max 50 rows per request). Rows are
   // reported as each page arrives so the dashboard shows live progress; a failed
   // page is retried once, and anything already loaded is kept.
   var authHdr = await r2AuthHeader();
   if (!authHdr.Authorization) throw new Error('Admin session expired - sign in again');
   var all = [];
   var cursor = '';
-  for (var page = 0; page < 200; page++) {
-    var qs = new URLSearchParams({ limit: '500', include_expired: '1' });
+  for (var page = 0; page < 2000; page++) {
+    var qs = new URLSearchParams({ limit: '50', include_expired: '1' });
     if (cursor) qs.set('cursor', cursor);
     var body = null, lastError = null;
     for (var attempt = 0; attempt < 2 && body === null; attempt++) {
@@ -1437,14 +1437,20 @@ async function upsertAgency(a){
 
 async function removeAgency(id){ var { error } = await supabaseClient.from('agencies').delete().eq('id',id); if(error){ console.error('agency del',error); alert('Could not delete: '+error.message); } else await writeThroughD1Mirror('agencies',id,'delete'); }
 async function getEmployers(){
-  var cols = 'id,name,industry,website,contact,email,location,address,photo,verified,manage_token';
-  var res = await withTimeout(supabaseClient.from('employers').select(cols).order('created_at',{ascending:false}), 30000, 'Employers');
+  var cols = 'id,name,industry,website,contact,email,location,address,photo,verified,created_at,manage_token';
+  var res = await withTimeout(supabaseClient.from('employers').select(cols).order('created_at',{ascending:false}), 30000, 'Hiring companies');
   if (res.error) {
-    console.warn('employers: retrying without manage_token', res.error);
-    res = await withTimeout(supabaseClient.from('employers').select(cols.replace(',manage_token','')).order('created_at',{ascending:false}), 30000, 'Employers');
+    console.warn('hiring companies: retrying without manage_token', res.error);
+    res = await withTimeout(supabaseClient.from('employers').select(cols.replace(',manage_token','')).order('created_at',{ascending:false}), 30000, 'Hiring companies');
   }
-  if (res.error) throw new Error(res.error.message || 'Employers could not be read');
-  return res.data || [];
+  if (res.error) throw new Error(res.error.message || 'Hiring companies could not be read');
+  var employers = res.data || [];
+  if (employers.length && !await writeThroughD1Mirror('employers', employers)) {
+    var syncMessage = employers.length + ' hiring companies loaded in Admin, but the public app directory could not be refreshed. Retry by reloading this section.';
+    console.error(syncMessage);
+    showToast(syncMessage);
+  }
+  return employers;
 }
 async function getHouseAds(){
   try { var auxiliary = await getAdminAuxiliaryData(); return Array.isArray(auxiliary.houseAds) ? auxiliary.houseAds : []; } catch(e){ console.error('house ads load',e); }
@@ -1707,7 +1713,7 @@ var NAV = [
   { id:'agencies', label:'Agencies', tile:'hc-tile-blue', sub:'Manage recruitment agencies', icon:'<path d="M3 21h18M5 21V7l8-4 8 4v14M9 21v-6h6v6"/>' },
   { id:'branches', label:'Branches', tile:'hc-tile-green', sub:'Agency branch locations', icon:'<path d="M12 21s-7-5.3-7-11a7 7 0 0 1 14 0c0 5.7-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>' },
   { id:'vacancies', label:'Vacancies', tile:'hc-tile-amber', sub:'Job postings & vacancies', icon:'<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>' },
-  { id:'employers', label:'Employers', tile:'hc-tile-indigo', sub:'Companies posting their own vacancies', icon:'<path d="M3 21h18M6 21V5a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v16M10 9h0M10 13h0M14 21v-6h4v6"/>' },
+  { id:'employers', label:'Hiring companies', tile:'hc-tile-indigo', sub:'Companies posting their own vacancies', icon:'<path d="M3 21h18M6 21V5a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v16M10 9h0M10 13h0M14 21v-6h4v6"/>' },
   { id:'houseads', label:'House Ads', tile:'hc-tile-teal', sub:'Create & schedule your own banners', icon:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18M8 5V3M16 5V3"/>' },
   { id:'submissions', label:'Submissions', tile:'hc-tile-purple', sub:'Reports & suggestions', icon:'<path d="M4 4h16v12H4z"/><path d="M4 16l4-4 3 3 5-5 4 4"/>' },
   { id:'poolcandidates', label:'CV Box', tile:'hc-tile-blue', sub:'CV uploads & approvals', icon:'<circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-3.5 3-5.5 7-5.5s7 2 7 5.5"/><path d="M17 8.5a3 3 0 1 1 0-6M20 20c0-2.5-1.7-4.3-4-5"/>' },
@@ -1818,7 +1824,7 @@ function renderDashboard(){
     tile('branches', cache.branches.length, 'Branches'),
     tile('vacancies', cache.vacancies.length, 'Vacancies stored'),
     tile('vacancies', publicLiveVacancyCount(cache.vacancies), 'Public live vacancies'),
-    tile('employers', cache.employers.length, 'Employers'),
+    tile('employers', cache.employers.length, 'Hiring companies'),
     tile('aux', cache.reports.length, 'Reports', 'Reports ('+openReports+' open)'),
     tile('aux', cache.suggestions.length, 'Suggestions'),
     tile('aux', cache.tracks.length, 'Media tracks'),
@@ -2168,7 +2174,7 @@ function renderEmployers(){
   if(q){ list = list.filter(function(e){ var hay=((e.name||'')+' '+(e.industry||'')+' '+(e.location||'')+' '+(e.email||'')).toLowerCase(); return hay.indexOf(q)!==-1; }); }
   list.sort(function(a,b){ if((a.verified?1:0)!==(b.verified?1:0)) return (b.verified?1:0)-(a.verified?1:0); return (a.name||'').localeCompare(b.name||''); });
   var el = document.getElementById('emp-list');
-  if(!list.length){ el.innerHTML = listPlaceholder('employers','No employers','Register an employer or adjust your search.'); return; }
+  if(!list.length){ el.innerHTML = listPlaceholder('employers','No hiring companies','Register a hiring company or adjust your search.'); return; }
   el.innerHTML = list.map(function(e){
     var jobCount = cache.vacancies.filter(function(v){ return v.employer_id===e.id; }).length;
     var sub = [e.contact, e.industry, e.location, jobCount ? (jobCount+' vacanc'+(jobCount===1?'y':'ies')) : null].filter(Boolean).join(' · ');
@@ -2208,7 +2214,7 @@ function renderEmployers(){
       '<div class="row-details">'+details+
         '<div class="row-expanded-actions">'+
           '<button class="minibtn full" onclick="stopProp(event);openVacancySheet(null,\''+e.id+'\')">+ Post vacancy for this employer</button>'+
-          '<button class="minibtn full" onclick="stopProp(event);openEmployerSheet(\''+e.id+'\')">Edit employer</button>'+
+          '<button class="minibtn full" onclick="stopProp(event);openEmployerSheet(\''+e.id+'\')">Edit hiring company</button>'+
           '<button class="minibtn full danger" onclick="stopProp(event);deleteEmployer(\''+e.id+'\')">Delete</button>'+
         '</div>'+
       '</div>';
@@ -2219,7 +2225,7 @@ var pendingEmployerPhotoBlob = null;
 function openEmployerSheet(id){
   editing.employer = id || null;
   var e = id ? employerById(id) : null;
-  document.getElementById('employer-sheet-title').textContent = id ? 'Edit employer' : 'Register employer';
+  document.getElementById('employer-sheet-title').textContent = id ? 'Edit hiring company' : 'Register hiring company';
   document.getElementById('emp-name').value = e ? (e.name||'') : '';
   document.getElementById('emp-industry').value = e ? (e.industry||'') : '';
   document.getElementById('emp-website').value = e ? (e.website||'') : '';
@@ -2285,7 +2291,7 @@ async function saveEmployer(){
   if (employerSaved === false) return; // Keep the form open; the save error was already shown.
   if (isNewEmployer) { var everified = await saveEmployerManagerToken(id, payload.manage_token); if (!everified) payload.manage_token = ''; }
   closeSheet('employer-overlay');
-  showToast(editing.employer ? 'Employer updated' : 'Employer registered');
+  showToast(editing.employer ? 'Hiring company updated' : 'Hiring company registered');
   editing.employer = null; pendingEmployerPhoto = null; pendingEmployerPhotoBlob = null;
   await loadAll(['employers']); renderNav(); renderEmployers(); renderDashboard();
 }

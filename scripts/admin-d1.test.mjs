@@ -12,6 +12,8 @@ test('admin vacancies are served by an authenticated D1 cursor endpoint', () => 
   assert.match(worker, /path === "\/api\/admin\/vacancies" && request\.method === "GET"/);
   assert.match(worker, /ORDER BY created_at DESC, id DESC LIMIT \?/);
   assert.match(worker, /created_at < \? OR \(created_at = \? AND id < \?\)/);
+  assert.match(worker, /const ADMIN_VACANCY_MAX_PAGE_SIZE = 50/);
+  assert.match(worker, /ADMIN_VACANCY_MAX_PAGE_SIZE\);/);
   for (const filter of ['q', 'location', 'source', 'agencyId', 'employerId', 'remote', 'experience']) {
     assert.match(worker, new RegExp(`const ${filter} =`), filter);
   }
@@ -38,6 +40,8 @@ test('admin vacancy UI no longer uses Supabase/PostgREST for the bulk list', () 
   assert.ok(start >= 0 && end > start);
   const loader = admin.slice(start, end);
   assert.match(loader, /\/api\/admin\/vacancies/);
+  assert.match(loader, /limit: '50'/, 'large admin reads must remain split into CPU-bounded pages');
+  assert.match(loader, /page < 2000/, 'smaller pages must preserve the former maximum total rows');
   assert.match(loader, /cursor/);
   assert.doesNotMatch(loader, /supabaseClient\.from\(['"]vacancies/);
 });
