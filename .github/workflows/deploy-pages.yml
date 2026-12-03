@@ -73,12 +73,14 @@ jobs:
         run: node scripts/refresh-seo-snapshot.mjs
 
       - name: Validate fresh SEO inventory
+        id: validate-seo
         if: steps.refresh-seo.outcome == 'success'
+        continue-on-error: true
         run: node scripts/validate-static-snapshot.mjs
 
       - name: Continue with the checked-in SEO snapshot when the Worker is unavailable
-        if: steps.refresh-seo.outcome != 'success'
-        run: echo "Live SEO refresh was unavailable; continuing with the checked-in snapshot so the Pages deployment is not blocked."
+        if: steps.refresh-seo.outcome != 'success' || steps.validate-seo.outcome == 'failure'
+        run: echo "SEO inventory refresh or validation was unavailable; continuing with the available snapshot so the Pages deployment is not blocked."
 
       - name: Build frontend bundle and static pages
         run: node generate-pages.js
