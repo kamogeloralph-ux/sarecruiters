@@ -10,7 +10,7 @@
  */
 
 import { agenciesCache, analyticsSessionId, branchesCache, employersCache, escapeHtml, guestViewsRemaining, initials, isAdmin, publicAgencySlug, publicVacancySlug, registerVacancyOpen, saAuthUser, savedSet, staticVacanciesCache, supabaseClient, syncSavedVacancy, trackEvent, vacanciesCache } from './app-core.js';
-import { branchesFor, isVacancyExpired, renderHouseAdSlots, vacanciesFor, vacanciesForEmployer, vacancyScreenStateMarkup } from './app-data.js';
+import { branchesFor, fetchVacancyPageFromWorker, isVacancyExpired, renderHouseAdSlots, vacanciesFor, vacanciesForEmployer, vacancyScreenStateMarkup } from './app-data.js';
 import { closeSheet } from './app-sheets.js';
 import { homeSourceVacancies, renderHomeFeed, showAllVacancies, showToast, syncPreciseLocationChip } from './app-ui.js';
 import { resolveVacancyProfile } from './app-company-identity.mjs';
@@ -189,14 +189,17 @@ export function employerHubCard(e) {
           '<button class="hub-tab active" data-ripple onclick="switchEmpHubTab(this,\'' + e.id + '\',\'vacancies\')">Vacancies</button>' +
           '<button class="hub-tab" data-ripple onclick="switchEmpHubTab(this,\'' + e.id + '\',\'contact\')">Contact</button>' +
         '</div>' +
-        '<div class="hub-tab-content" data-employer="' + e.id + '">' + employerHubVacancies(e) + '</div>' +
+        '<div class="hub-tab-content" data-employer="' + e.id + '">' + employerHubVacanciesPlaceholder(e) + '</div>' +
       '</div>' +
     '</div>' +
   '</div>';
 }
 
+var employerHubVacancyCache = Object.create(null);
+var employerHubVacancyInflight = Object.create(null);
+
 export function employerHubVacancies(e) {
-  var list = vacanciesForEmployer(e.id);
+  var list = employerHubVacancyCache[e.id] || vacanciesForEmployer(e.id);
   var html = '';
   if (!list.length) {
     html += vacancyScreenStateMarkup('employer', false, false);
@@ -213,6 +216,45 @@ export function employerHubVacancies(e) {
     html += '<div class="hub-admin-row"><button class="hub-add-btn" data-ripple onclick="openEmployerVacancySheet(\'' + e.id + '\')">+ Post vacancy</button></div>';
   }
   return html;
+}
+
+function employerHubVacanciesPlaceholder(e) {
+  var count = typeof e.vacancy_count === 'number' ? e.vacancy_count : null;
+  if (count === 0) return employerHubVacancies(e);
+  return '<div class="screen-state" data-screen="employer" data-vacancy-state="loading">' +
+    (count === null ? 'Loading employer listings…' : 'Open to view ' + count + (count === 1 ? ' vacancy.' : ' vacancies.')) +
+    '</div>';
+}
+
+function loadEmployerHubVacancies(e, target) {
+  if (!e || !target) return;
+  var cached = employerHubVacancyCache[e.id] || vacanciesForEmployer(e.id);
+  if (cached.length) {
+    employerHubVacancyCache[e.id] = cached;
+    target.innerHTML = employerHubVacancies(e);
+    return;
+  }
+  target.innerHTML = '<div class="screen-state" data-screen="employer" data-vacancy-state="loading">Loading employer listings…</div>';
+  if (!employerHubVacancyInflight[e.id]) {
+    employerHubVacancyInflight[e.id] = Promise.resolve(fetchVacancyPageFromWorker({ employer_id: e.id, limit: 100, cursor: '' }))
+      .then(function(page) {
+        var rows = page && Array.isArray(page.vacancies) ? page.vacancies.filter(function(v){ return !isVacancyExpired(v); }) : [];
+        employerHubVacancyCache[e.id] = rows;
+        return rows;
+      })
+      .catch(function(error) {
+        console.warn('employer vacancies unavailable', error);
+        employerHubVacancyCache[e.id] = null;
+        return null;
+      })
+      .finally(function(){ delete employerHubVacancyInflight[e.id]; });
+  }
+  employerHubVacancyInflight[e.id].then(function(rows) {
+    if (!target.isConnected || !target.closest('.hub-card.open')) return;
+    target.innerHTML = rows === null
+      ? '<div class="screen-state" data-screen="employer" data-vacancy-state="error">Employer listings could not be loaded. Please try again.</div>'
+      : employerHubVacancies(e);
+  });
 }
 
 export function employerHubContact(e) {
@@ -246,6 +288,8 @@ window.toggleEmpHub = function(id) {
   if (!wasOpen) {
     card.classList.add('open');
     trackEvent('employer_view', 'employer', id);
+    var employer = employersCache.find(function(x){ return x.id === id; });
+    loadEmployerHubVacancies(employer, card.querySelector('.hub-tab-content'));
     setTimeout(function(){ card.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }, 200);
   }
 };
@@ -257,7 +301,7 @@ window.switchEmpHubTab = function(btn, employerId, tab) {
   var card = btn.closest('.hub-card');
   var target = card ? card.querySelector('.hub-tab-content') : null;
   if (!target) return;
-  if (tab === 'vacancies') target.innerHTML = employerHubVacancies(e);
+  if (tab === 'vacancies') loadEmployerHubVacancies(e, target);
   if (tab === 'contact') target.innerHTML = employerHubContact(e);
 };
 

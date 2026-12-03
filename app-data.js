@@ -870,6 +870,7 @@ export async function fetchVacancyPageFromWorker(params) {
     var sourceNames = params && params.source ? String(params.source).split(',') : null;
     var rows = (staticVacanciesCache || []).filter(function(v) {
       if (!filterVacanciesByQuality([v]).length) return false;
+      if (params.employer_id && String(v.employer_id || '') !== String(params.employer_id)) return false;
       if (sourceNames && sourceNames.length && sourceNames.indexOf(String(v.source_type || '')) === -1) return false;
       if (params.scope === 'general' && !isGeneralDirectoryVacancy(v)) return false;
       if (params.location && String(v.location || '').toLowerCase().indexOf(String(params.location).toLowerCase()) === -1) return false;
