@@ -2379,7 +2379,19 @@ async function startupResponse(request, env, ctx, origin) {
   // Public traffic must never use D1 as a cache validator or recovery source.
   // The scheduled sync publishes the authoritative R2 snapshot. Serving the
   // last good snapshot is safer than spending the account-wide D1 read budget.
-  const cacheKey = new Request(new URL("/api/startup?schema=edge-first-v19", request.url), { method: "GET" });
+  // R2 object metadata is lightweight and global. Keying the local Cache API
+  // entry by its ETag makes a publication visible at every edge on the next
+  // request, without reading D1 or downloading the full snapshot to validate it.
+  let snapshotEtag = "";
+  try {
+    const snapshotMetadata = env.MEDIA_BUCKET ? await env.MEDIA_BUCKET.head(PUBLIC_STARTUP_SNAPSHOT_KEY) : null;
+    snapshotEtag = String(snapshotMetadata?.etag || "");
+  } catch (error) {
+    console.warn("Could not read public startup snapshot metadata", error);
+  }
+  const cacheKeyUrl = new URL("/api/startup?schema=edge-first-v19", request.url);
+  if (snapshotEtag) cacheKeyUrl.searchParams.set("snapshot", snapshotEtag);
+  const cacheKey = new Request(cacheKeyUrl, { method: "GET" });
   let dataVersion = 0;
   async function buildResponse(payload, cacheControl = "public, max-age=86400") {
     const body = JSON.stringify(payload);

@@ -38,6 +38,14 @@ test('deployment refresh publishes the D1 employer snapshot only with the intern
   assert.match(worker, /function isInternalSyncRequest\(request, env\)[\s\S]+?token === env\.SUPABASE_SERVICE_ROLE_KEY/);
 });
 
+test('public startup cache keys follow the globally published R2 ETag rather than D1', () => {
+  const startup = section(worker, 'async function startupResponse(', '__name(startupResponse');
+  assert.match(startup, /MEDIA_BUCKET\.head\(PUBLIC_STARTUP_SNAPSHOT_KEY\)/);
+  assert.match(startup, /snapshotMetadata\?\.etag/);
+  assert.match(startup, /cacheKeyUrl\.searchParams\.set\("snapshot", snapshotEtag\)/);
+  assert.doesNotMatch(startup, /readPublicDataVersion\(env\)|env\.DB/);
+});
+
 test('company directory includes unverified employer records and only searches public profile fields', () => {
   const start = cards.indexOf('export function renderAllEmployersList()');
   const end = cards.indexOf('\n}', start) + 2;
