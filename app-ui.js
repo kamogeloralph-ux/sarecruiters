@@ -282,7 +282,7 @@ export function openExternalJobs() {
 
 export function homeVacancySourceMarkup() {
   var summary = typeof window.vacancySourceSummary === 'function' ? window.vacancySourceSummary() : null;
-  var order = summary && summary.order ? summary.order : ['general', 'agency', 'ats', 'retail', 'himalayas', 'adzuna', 'bizcommunity', 'remotive'];
+  var order = summary && summary.order ? summary.order : ['agency', 'ats', 'retail', 'himalayas', 'adzuna', 'bizcommunity', 'remotive'];
   var labels = summary && summary.labels ? summary.labels : {
     general: 'General', agency: 'Agency', ats: 'ATS', retail: 'Retail',
     himalayas: 'Himalayas Remote', adzuna: 'Adzuna', bizcommunity: 'Bizcommunity', remotive: 'Remote jobs'

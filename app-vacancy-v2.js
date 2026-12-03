@@ -288,7 +288,7 @@
     var generalCount = (typeof sc.agency !== 'number' && live.general !== null) ? live.general : (generalVacancyCount || 0);
     return {
       ready: !!(generalVacancyCountLoaded && dedicatedVacancyCountsLoaded),
-      order: ['general', 'agency', 'ats', 'retail', 'himalayas', 'adzuna', 'bizcommunity', 'remotive'],
+      order: ['agency', 'ats', 'retail', 'himalayas', 'adzuna', 'bizcommunity', 'remotive'],
       labels: LABELS, icons: SRC_ICON,
       counts: { general: generalCount, agency: agencyCount, ats: d.ats || 0, retail: d.retail || 0, himalayas: d.himalayas || 0, adzuna: d.adzuna || 0, bizcommunity: d.bizcommunity || 0, remotive: d.remotive || 0 }
     };

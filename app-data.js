@@ -760,6 +760,31 @@ export function hasAssignedAgency(v) {
 export function normalizeAgencyMatchText(value) {
   return String(value || '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim().replace(/\s+/g, ' ');
 }
+export function matchVacanciesToEmployers(rows, employers) {
+  var list = rows || [];
+  var directory = Array.isArray(employers) ? employers : (Array.isArray(employersCache) ? employersCache : []);
+  var prepared = directory.map(function(e) {
+    return { employer: e, name: normalizeAgencyMatchText(e.name) };
+  }).filter(function(x){ return x.name.length >= 6 && !/^(recruitment|recruitment agency|staffing|staffing solutions|solutions|group|company|employer|jobs|careers|human resources|hr)$/.test(x.name); }).sort(function(a,b){ return b.name.length - a.name.length; });
+  list.forEach(function(v) {
+    // Preserve explicit ownership and keep dedicated/ATS feeds in their own
+    // source folders. Only unallocated directory rows are eligible here.
+    if (!v || v.employer_id || v.agency_id && v.agency_id !== 'general' && v.agency_id !== 'employer' ||
+        isDedicatedVacancySource(v.source_type) || String(v.source_type || '').toLowerCase() === 'ats' || v.ats_feed_id) return;
+    var company = normalizeAgencyMatchText(v.company || v.employer_name);
+    if (!company || company.length < 6) return;
+    var matches = prepared.filter(function(x){
+      return company === x.name || company.indexOf(x.name) === 0 || x.name.indexOf(company) === 0;
+    });
+    var match = matches.length && matches[0].name === (matches[1] || {}).name ? null : matches[0];
+    if (match) {
+      v.employer_id = match.employer.id;
+      v.agency_id = 'employer';
+      if (match.employer.photo) v.company_photo = match.employer.photo;
+    }
+  });
+  return list;
+}
 export function matchVacanciesToAgencies(rows, agencies) {
   var list = rows || [];
   var directory = agencies || agenciesCache || [];
@@ -1333,13 +1358,14 @@ export async function refreshSecondaryStartupData() {
     var employerRows = await getEmployerVacancies();
     var adzunaAgencyRows = await getAgencyAdzunaVacancies();
     var merged = (vacanciesCache || []).concat(employerRows || [], adzunaAgencyRows || []);
+    matchVacanciesToEmployers(merged, employersCache);
+    matchVacanciesToAgencies(merged, agenciesCache);
     var seen = {};
     set_vacanciesCache( sortVacancies(merged.filter(function(v) {
       if (!v || !v.id || seen[v.id]) return false;
       seen[v.id] = true;
       return !isGeneralDirectoryVacancy(v);
     })));
-    matchVacanciesToAgencies(vacanciesCache, agenciesCache);
     filterAndRenderCached();
     saveDataCache();
   } catch(e) { console.warn('secondary startup refresh', e); }
@@ -1408,6 +1434,7 @@ export async function loadAll(options) {
     // Resolve imported/general records against the agency directory before
     // splitting the startup cache from the lazy General Vacancies feed.
     results[2] = filterExpiredVacancies(results[2]);
+    matchVacanciesToEmployers(results[2], results[3]);
     matchVacanciesToAgencies(results[2], agenciesCache);
     set_vacanciesCache( sortVacancies((window.__saStaticData ? results[2] : results[2].filter(function(v){
       // General-folder rows are loaded lazily. Do not retain them here or
@@ -1718,6 +1745,7 @@ Object.assign(window, {
   isGeneralDirectoryVacancy,
   hasAssignedAgency,
   normalizeAgencyMatchText,
+  matchVacanciesToEmployers,
   matchVacanciesToAgencies,
   generalVacancyQueryState,
   generalVacancyQueryKeyFor,

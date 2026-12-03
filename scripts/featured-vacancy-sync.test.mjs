@@ -44,13 +44,14 @@ test('dedicated featured-vacancy sections and their extra startup query are remo
   assert.doesNotMatch(appCoreSrc, /featuredVacanciesCache/);
 });
 
-test('vacancy overview shows all eight sources (incl. ATS and Remote jobs) before retail-prioritized roles', () => {
+test('vacancy overview shows all seven public source cards before retail-prioritized roles', () => {
   const summaryStart = vacancyRendererSrc.indexOf('function sourceSummary()');
   const summaryEnd = vacancyRendererSrc.indexOf('function renderOverview()', summaryStart);
   const summary = vacancyRendererSrc.slice(summaryStart, summaryEnd);
   const orderMatch = summary.match(/order: \[([^\]]+)\]/);
   assert.ok(orderMatch, 'the shared source summary must define the source order');
-  assert.equal(orderMatch[1].split(',').length, 8, 'the overview must offer exactly eight sources');
+  assert.equal(orderMatch[1].split(',').length, 7, 'the overview must offer exactly seven sources after retiring General');
+  assert.doesNotMatch(orderMatch[1], /'general'/, 'the retired General source card must not be visible');
   assert.match(orderMatch[1], /'ats'/, 'the overview must include an ATS source card');
 
   const start = vacancyRendererSrc.indexOf('function renderOverview()');
@@ -118,4 +119,18 @@ test('vacancy-v2.css styles the saved-search CTA for both themes', () => {
   assert.match(vacancyCss, /\.sa-alert-cta\{/);
   assert.match(vacancyCss, /\.sa-alert-cta-icon\{/);
   assert.match(vacancyCss, /\.sa-alert-cta:focus-visible/);
+});
+
+
+test('vacancy allocation matches registered employers conservatively before agencies', () => {
+  const matcherStart = appDataSrc.indexOf('export function matchVacanciesToEmployers');
+  const matcherEnd = appDataSrc.indexOf('export function matchVacanciesToAgencies', matcherStart);
+  const matcher = appDataSrc.slice(matcherStart, matcherEnd);
+  assert.ok(matcherStart >= 0 && matcherEnd > matcherStart, 'employer matcher must remain a named data-layer function');
+  assert.match(matcher, /v\.employer_id/, 'explicit employer ownership must be preserved');
+  assert.match(matcher, /v\.agency_id/, 'explicit agency ownership must be preserved');
+  assert.match(matcher, /isDedicatedVacancySource\(v\.source_type\)/, 'dedicated feeds must not be reallocated');
+  assert.match(matcher, /source_type.*ats|ats.*source_type/, 'ATS rows must remain in the ATS source folder');
+  assert.match(matcher, /company\.indexOf\(x\.name\) === 0/, 'legal-suffix prefix matching must be supported');
+  assert.match(appDataSrc, /matchVacanciesToEmployers\(results\[2\], results\[3\]\)/, 'employer matching must run before General filtering');
 });
