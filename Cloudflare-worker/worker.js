@@ -2768,6 +2768,19 @@ async function adminD1WriteThroughResponse(request, env, origin) {
 }
 __name(adminD1WriteThroughResponse, "adminD1WriteThroughResponse");
 
+async function publishEmployersInternalResponse(request, env, origin) {
+  if (!isInternalSyncRequest(request, env)) return json({ error: "Unauthorized" }, 401, origin);
+  if (!env.DB || !env.MEDIA_BUCKET) return json({ error: "Public employer snapshot storage is unavailable." }, 503, origin);
+  try {
+    const result = await publishPublicEmployerDirectory(env);
+    return json({ ok: true, ...result }, 200, origin);
+  } catch (error) {
+    console.error("Internal employer snapshot publication failed", error);
+    return json({ error: "Employer snapshot publication failed.", detail: String(error?.message || error).slice(0, 300) }, 500, origin);
+  }
+}
+__name(publishEmployersInternalResponse, "publishEmployersInternalResponse");
+
 async function syncStatusResponse(request, env, origin) {
   if (!await isAdminRequest(request, env)) return json({ error: "Unauthorized" }, 401, origin);
   const status = await readSyncMeta(env, "sync_status");
@@ -3439,6 +3452,9 @@ var worker_default = {
       }
       if (path === "/api/admin/d1/write-through" && request.method === "POST") {
         return await adminD1WriteThroughResponse(request, env, origin);
+      }
+      if (path === "/api/internal/employers/publish" && request.method === "POST") {
+        return await publishEmployersInternalResponse(request, env, origin);
       }
 
       // These admin tables are intentionally not broadly readable by the

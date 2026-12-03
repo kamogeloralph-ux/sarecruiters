@@ -29,6 +29,15 @@ test('admin employer mirror upserts and deletes republish the public R2 director
   assert.match(publisher, /const employers = \(result\.results \|\| \[\]\)\.map/);
 });
 
+test('deployment refresh publishes the D1 employer snapshot only with the internal service key', () => {
+  const handler = section(worker, 'async function publishEmployersInternalResponse(', '__name(publishEmployersInternalResponse');
+  assert.match(worker, /path === "\/api\/internal\/employers\/publish" && request\.method === "POST"/);
+  assert.match(handler, /isInternalSyncRequest\(request, env\)/);
+  assert.match(handler, /publishPublicEmployerDirectory\(env\)/);
+  assert.match(handler, /if \(!env\.DB \|\| !env\.MEDIA_BUCKET\)/);
+  assert.match(worker, /function isInternalSyncRequest\(request, env\)[\s\S]+?token === env\.SUPABASE_SERVICE_ROLE_KEY/);
+});
+
 test('company directory includes unverified employer records and only searches public profile fields', () => {
   const start = cards.indexOf('export function renderAllEmployersList()');
   const end = cards.indexOf('\n}', start) + 2;

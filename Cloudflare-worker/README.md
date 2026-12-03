@@ -87,6 +87,8 @@ Admin writes that affect public directories use `POST /api/admin/d1/write-throug
 
 `/api/startup`, `/api/vacancies` and `/api/posters` use that version to bypass stale D1/R2/Worker cache entries. When a vacancy snapshot has an older version, the Worker filters/paginates directly from D1; it does not run a full mirror sync. The static Pages snapshot remains a fallback when the Worker is unavailable. The scheduled/manual mirror sync is still used for scraper imports, reconciliation and recovery.
 
+The deployment workflow calls `POST /api/internal/employers/publish` with the Worker’s existing Supabase service-role secret after deploying. This internal-only endpoint republishes the current D1 employer rows into the R2 startup snapshot and invalidates the Worker startup cache, so a successful deployment cannot leave the public directory stuck on an older employer snapshot.
+
 ## Yoco paid CV Box downloads
 
 The CV download checkout charges **R49 per CV** (4,900 cents). The Worker creates each checkout server-side, verifies Yoco Checkout API webhook signatures, confirms the checkout directly with Yoco, and only then emails a private 72-hour download link. Candidate CV URLs are never sent to the browser before payment.

@@ -90,6 +90,22 @@ jobs:
           printf '%s' "${ADZUNA_APP_ID}" | npx --yes wrangler@4.147.0 secret put ADZUNA_APP_ID --config wrangler.toml
           printf '%s' "${ADZUNA_APP_KEY}" | npx --yes wrangler@4.147.0 secret put ADZUNA_APP_KEY --config wrangler.toml
 
+      - name: Refresh public hiring-company directory
+        env:
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          WORKER_URL: "https://sarecruiters-uploader.kamogeloralph.workers.dev"
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${SUPABASE_SERVICE_ROLE_KEY}" ]]; then
+            echo "::warning::Missing SUPABASE_SERVICE_ROLE_KEY; skipping the hiring-company snapshot refresh."
+            exit 0
+          fi
+          curl --fail-with-body --retry 5 --retry-delay 4 --max-time 45 \
+            -X POST "${WORKER_URL}/api/internal/employers/publish" \
+            -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
+            -H "Accept: application/json"
+
       - name: Publish house-ad creatives to R2
         shell: bash
         run: |
