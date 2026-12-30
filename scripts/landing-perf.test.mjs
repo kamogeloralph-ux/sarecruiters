@@ -10,10 +10,13 @@ test('no third-party CDN script is fetched for Supabase', () => {
   assert.ok(scriptTags.some((t) => /src="vendor\/supabase\.min\.js\?v=[^"]*"/.test(t) && /\bdefer\b/.test(t)), 'self-hosted supabase bundle with defer');
 });
 
-test('Turnstile is deferred (not async) and queued after the app bundle', () => {
+test('Turnstile is loaded on demand rather than for every landing-page visit', () => {
   const ts = scriptTags.find((t) => /challenges\.cloudflare\.com\/turnstile/.test(t));
-  assert.ok(ts && /\bdefer\b/.test(ts) && !/\basync\b/.test(ts));
-  assert.ok(html.indexOf('challenges.cloudflare.com/turnstile') > html.indexOf('app.bundle.min.js'));
+  assert.equal(ts, undefined, 'the landing page should not download the challenge runtime');
+  const sheets = fs.readFileSync(new URL('../app-sheets.js', import.meta.url), 'utf8');
+  assert.match(sheets, /export function loadTurnstile\(\)/);
+  assert.match(sheets, /script\.src = 'https:\/\/challenges\.cloudflare\.com\/turnstile\/v0\/api\.js/);
+  assert.match(sheets, /export function renderTurnstile\([\s\S]*?loadTurnstile\(\)\.then/);
 });
 
 test('SendPulse live chat is absent from the app shell', () => {
@@ -67,4 +70,14 @@ test('startup snapshot is lean and points at the deferred notes file', () => {
   assert.ok(d.vacancies.every((v) => !v.notes));
   const notes = JSON.parse(fs.readFileSync(new URL('../data/vacancy-notes.json', import.meta.url), 'utf8'));
   assert.ok(Object.keys(notes).length > 0);
+});
+
+test('live vacancy preview does not block the initial startup render', () => {
+  const data = fs.readFileSync(new URL('../app-data.js', import.meta.url), 'utf8');
+  const loadAll = data.slice(data.indexOf('export async function loadAll(options)'));
+  assert.doesNotMatch(loadAll, /await\s+refreshLiveVacancyPreview\(/);
+  assert.match(loadAll, /livePreviewRequest = refreshLiveVacancyPreview\(startup\)/);
+  const initialRender = loadAll.indexOf('  filterAndRenderCached();', loadAll.indexOf('var hadLoadError'));
+  const backgroundReconcile = loadAll.indexOf('if (livePreviewRequest) {');
+  assert.ok(initialRender >= 0 && backgroundReconcile > initialRender, 'render startup data before reconciling the live preview');
 });

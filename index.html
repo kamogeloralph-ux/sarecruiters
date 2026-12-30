@@ -15,7 +15,7 @@ window.sentryOnLoad = function () {
   });
 };
 </script>
-<script src="https://js-de.sentry-cdn.com/45eee7b4d8d317b5eb0f99e25ba9c188.min.js" crossorigin="anonymous"></script>
+<script src="https://js-de.sentry-cdn.com/45eee7b4d8d317b5eb0f99e25ba9c188.min.js" crossorigin="anonymous" defer></script>
 
 <!-- In-app browsers (Facebook, Instagram, TikTok, Android WebViews) often report a large, bogus
      safe-area-inset-bottom, which stretched the bottom nav. Flag them so CSS can ignore the inset. -->
@@ -1486,13 +1486,11 @@ window.sentryOnLoad = function () {
      for cache-busting; don't hand-edit it. Names used by inline onclick="" handlers are
      exposed on window by the bridge block at the bottom of each app-*.js file. The classic
      scripts below (app-vacancy-v2.js, app-alerts.js) run after the module, in document order. -->
-<script type="module" src="app.bundle.min.js?v=1b49747060"></script>
+<script type="module" src="app.bundle.min.js?v=98af18666e"></script>
 <script src="app-vacancy-v2.js?v=vx-section-style-1" defer></script>
 <script src="app-alerts.js?v=al-8" defer></script>
 <script src="app-pull-refresh.js?v=ptr-1" defer></script>
-<!-- Turnstile is deferred and queued behind the app scripts so it cannot delay first render; app-sheets.js
-     still loads/retries it on demand if it is not ready when a form opens. -->
-<script defer src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"></script>
+<!-- Turnstile is loaded by app-sheets.js only when a protected form is opened. -->
 <footer class="seo-site-footer" aria-label="SA Recruiters quick links">
   <strong>SA Recruiters</strong>
   <nav aria-label="Quick links">

@@ -271,10 +271,8 @@ export function renderTurnstile(containerId, sheetId) {
         showTurnstileSlotError(host, 'Spam check could not be displayed. Please refresh the page and try again.');
       }
     };
-    // The static API script is intentionally loaded without async/defer.
-    // Calling turnstile.ready() with an async/defer-loaded script triggers
-    // Cloudflare's "Remove async/defer" error, so render directly once the
-    // script's load promise has completed.
+    // The API script is loaded dynamically on demand. Render directly once
+    // its load promise confirms the runtime; do not call turnstile.ready().
     doRender();
   }).catch(function(e) {
     console.warn('[Turnstile] load failed:', e);

@@ -1398,10 +1398,18 @@ export async function loadAll(options) {
   // Prefer the edge-cached aggregate. If it is unavailable, preserve the
   // original independent Supabase reads so launch remains resilient.
   var startup = await getStartupData(forceFresh);
-  // Startup is a bounded first-paint payload. Refresh the homepage preview
-  // from the same Worker inventory used by public vacancy folders and the
-  // admin mirror, so new cards appear without waiting for a static snapshot.
-  startup = await refreshLiveVacancyPreview(startup);
+  // The aggregate is enough to render the first screen. Refresh the homepage
+  // preview from the same Worker inventory in parallel, then reconcile it
+  // after the first render rather than making users wait for a second request.
+  var livePreviewRequest = null;
+  var startupVacancyCount = 0;
+  var startupVacancyTotal = null;
+  if (startup) {
+    startupVacancyCount = startup.vacancies.length;
+    startupVacancyTotal = startup.counts && typeof startup.counts.vacancies === 'number'
+      ? startup.counts.vacancies : null;
+    livePreviewRequest = refreshLiveVacancyPreview(startup);
+  }
   if (startup && Array.isArray(startup.vacancies)) startup = Object.assign({}, startup, {
     vacancies: filterVacanciesByQuality(startup.vacancies)
   });
@@ -1485,6 +1493,42 @@ export async function loadAll(options) {
   }).catch(function () {});
   filterAndRenderCached();
   if (typeof renderRestoredScreenContent === 'function') renderRestoredScreenContent();
+  if (livePreviewRequest) {
+    livePreviewRequest.then(function(refreshedStartup) {
+      if (requestId !== loadAllRequestId || !refreshedStartup || !Array.isArray(refreshedStartup.vacancies)) return;
+      var gotNewVacancies = refreshedStartup.vacancies.length !== startupVacancyCount;
+      var refreshedVacancyTotal = refreshedStartup.counts && typeof refreshedStartup.counts.vacancies === 'number'
+        ? refreshedStartup.counts.vacancies : null;
+      var totalChanged = refreshedVacancyTotal !== null && refreshedVacancyTotal !== startupVacancyTotal;
+      if (!gotNewVacancies && !totalChanged) return;
+
+      var filteredStartup = Object.assign({}, refreshedStartup, {
+        vacancies: filterVacanciesByQuality(refreshedStartup.vacancies)
+      });
+      window.__saStartupPayload = filteredStartup;
+      var refreshedRows = filterExpiredVacancies(filteredStartup.vacancies);
+      if (window.__saStaticData) {
+        window.__saStaticData = filteredStartup;
+        set_staticVacanciesCache(refreshedRows);
+      }
+      if (gotNewVacancies) {
+        matchVacanciesToEmployers(refreshedRows, employersCache);
+        matchVacanciesToAgencies(refreshedRows, agenciesCache);
+        set_vacanciesCache(sortVacancies(window.__saStaticData ? refreshedRows : refreshedRows.filter(function(v) {
+          return !isGeneralDirectoryVacancy(v);
+        })));
+        rebuildPublicListingSlugs();
+        filterAndRenderCached();
+        var refreshedVacancyScreen = document.getElementById('screen-allvacancies');
+        if (refreshedVacancyScreen && refreshedVacancyScreen.classList.contains('active') && typeof window.renderAllVacanciesList === 'function') {
+          window.renderAllVacanciesList();
+        }
+      }
+      if (refreshedVacancyTotal !== null) cachedVacancyTotal = refreshedVacancyTotal;
+      updateStats();
+      saveDataCache();
+    }).catch(function(error) { console.warn('live vacancy preview refresh', error); });
+  }
   // The user may already be viewing Vacancies while startup counts are
   // loading. Refresh that screen after the counts arrive so count-based
   // category ordering is applied instead of leaving the initial fixed order.

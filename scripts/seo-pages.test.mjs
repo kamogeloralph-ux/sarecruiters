@@ -8,6 +8,7 @@ const homepage = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
 const advertisePage = readFileSync(new URL('../advertise/index.html', import.meta.url), 'utf8');
 const cards = readFileSync(new URL('../app-cards.js', import.meta.url), 'utf8');
 const appData = readFileSync(new URL('../app-data.js', import.meta.url), 'utf8');
+const appSheets = readFileSync(new URL('../app-sheets.js', import.meta.url), 'utf8');
 const privacy = readFileSync(new URL('../privacy/index.html', import.meta.url), 'utf8');
 const certificateViewer = readFileSync(new URL('../popia-certificate/index.html', import.meta.url), 'utf8');
 const legacyPrivacy = readFileSync(new URL('../privacy.html', import.meta.url), 'utf8');
@@ -344,7 +345,9 @@ test('vacancy statistic uses the shared startup count path', () => {
 
 test('offline launch bypasses network-only startup work', () => {
   assert.match(appData, /if \(navigator\.onLine === false\)/);
-  assert.match(homepage, /<script defer src="https:\/\/challenges\.cloudflare\.com\/turnstile/);
+  assert.doesNotMatch(homepage, /<script\b[^>]*src="https:\/\/challenges\.cloudflare\.com\/turnstile/);
+  assert.match(appSheets, /export function loadTurnstile\(\)/);
+  assert.match(appSheets, /script\.src = 'https:\/\/challenges\.cloudflare\.com\/turnstile\/v0\/api\.js/);
 });
 
 test('CV Builder offers selectable templates without regenerating the CV', () => {
