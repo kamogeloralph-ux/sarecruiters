@@ -837,7 +837,7 @@ async function bootstrapPublicAuxiliarySnapshot(env, kind) {
 __name(bootstrapPublicAuxiliarySnapshot, "bootstrapPublicAuxiliarySnapshot");
 async function syncHouseAdsAndPublish(env) {
   const result = await supabaseGet(env, "house_ads", {
-    select: "id,advertiser_name,title,message,image_url,target_url,placement,target_screens,ad_slot,sort_order,ad_format,ad_details,cta_text,starts_at,ends_at,is_active,created_at,updated_at",
+    select: "id,advertiser_name,title,message,image_url,target_url,placement,target_screens,ad_slot,sort_order,ad_format,ad_details,cta_text,starts_at,ends_at,is_active,impressions,clicks,created_at,updated_at",
     order: "sort_order.asc,created_at.desc",
     limit: "2000"
   });
