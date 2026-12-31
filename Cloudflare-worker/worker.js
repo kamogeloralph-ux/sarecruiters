@@ -3541,7 +3541,10 @@ var worker_default = {
       // can be forced immediately after a data change, without waiting for
       // the next cron tick.
       if (path === "/api/sync-d1" && request.method === "POST") {
-        if (!await isAdminRequest(request, env)) {
+        // The deployment workflow uses the service-role token to provision
+        // first-party house ads without requiring a browser session. Keep
+        // this internal path protected by the same server-side secret.
+        if (!await isAdminRequest(request, env) && !isInternalSyncRequest(request, env)) {
           return json({ error: "Unauthorized" }, 401, origin);
         }
         if (!env.DB) return json({ error: "D1 not bound" }, 500, origin);

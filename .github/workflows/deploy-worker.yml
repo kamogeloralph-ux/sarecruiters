@@ -6,6 +6,8 @@ on:
     paths:
       - "Cloudflare-worker/**"
       - "assets/house-ads/**"
+      - "ads/**"
+      - "scripts/provision-house-ads.mjs"
       - ".github/workflows/deploy-worker.yml"
   workflow_dispatch:
 
@@ -74,6 +76,27 @@ jobs:
             exit 0
           fi
           printf '%s' "${SUPABASE_SERVICE_ROLE_KEY}" | npx --yes wrangler@4.147.0 secret put SUPABASE_SERVICE_ROLE_KEY --config wrangler.toml
+
+      - name: Provision production house ads
+        env:
+          SUPABASE_URL: "https://ythznnktswgymerdcxky.supabase.co"
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: node scripts/provision-house-ads.mjs
+
+      - name: Refresh public house-ad snapshot
+        env:
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          WORKER_URL: "https://sarecruiters-uploader.kamogeloralph.workers.dev"
+        run: |
+          set -euo pipefail
+          if [[ -z "${SUPABASE_SERVICE_ROLE_KEY}" ]]; then
+            echo "Missing SUPABASE_SERVICE_ROLE_KEY; cannot refresh the public house-ad snapshot." >&2
+            exit 1
+          fi
+          curl --fail-with-body --retry 5 --retry-delay 4 --max-time 60 \
+            -X POST "${WORKER_URL}/api/sync-d1" \
+            -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
+            -H "Accept: application/json"
 
       - name: Sync Adzuna credentials to the Worker
         # /api/jobs/adzuna (find-jobs) reads these from the Worker, not from GitHub.
