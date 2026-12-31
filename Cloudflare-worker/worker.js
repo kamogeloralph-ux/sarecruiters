@@ -835,6 +835,28 @@ async function bootstrapPublicAuxiliarySnapshot(env, kind) {
   return rows;
 }
 __name(bootstrapPublicAuxiliarySnapshot, "bootstrapPublicAuxiliarySnapshot");
+async function syncHouseAdsAndPublish(env) {
+  const result = await supabaseGet(env, "house_ads", {
+    select: "id,advertiser_name,title,message,image_url,target_url,placement,target_screens,ad_slot,sort_order,ad_format,ad_details,cta_text,starts_at,ends_at,is_active,created_at,updated_at",
+    order: "sort_order.asc,created_at.desc",
+    limit: "2000"
+  });
+  const rows = Array.isArray(result.body) ? result.body : [];
+  if (env.DB) {
+    await syncD1Table(env, "house_ads", D1_WRITE_THROUGH_SPECS.house_ads.columns, rows, D1_WRITE_THROUGH_SPECS.house_ads.boolColumns, "id", true);
+  }
+  const now = Date.now();
+  const activeRows = rows.filter((row) => {
+    if (row.is_active !== true && row.is_active !== 1 && String(row.is_active).toLowerCase() !== "true") return false;
+    const starts = row.starts_at ? Date.parse(row.starts_at) : Number.NEGATIVE_INFINITY;
+    const ends = row.ends_at ? Date.parse(row.ends_at) : Number.POSITIVE_INFINITY;
+    return (Number.isNaN(starts) || starts <= now) && (Number.isNaN(ends) || ends > now);
+  });
+  const dataVersion = env.DB ? await bumpPublicDataVersion(env) : 0;
+  await writePublicJsonSnapshot(env, PUBLIC_HOUSE_ADS_SNAPSHOT_KEY, "ads", activeRows, dataVersion);
+  return { rows: rows.length, active: activeRows.length, data_version: dataVersion };
+}
+__name(syncHouseAdsAndPublish, "syncHouseAdsAndPublish");
 async function buildPublicVacancySnapshot(env) {
   const columns = [
     "id", "agency_id", "employer_id", "title", "company", "company_photo",
@@ -3565,6 +3587,16 @@ var worker_default = {
         } catch (error) {
           await recordSyncFailure(env, error);
           return json({ error: "Sync failed", detail: String(error?.message || error).slice(0, 500) }, 500, origin);
+        }
+      }
+      if (path === "/api/sync-house-ads/internal" && request.method === "POST") {
+        if (!isInternalSyncRequest(request, env)) return json({ error: "Unauthorized" }, 401, origin);
+        if (!env.DB) return json({ error: "D1 not bound" }, 500, origin);
+        try {
+          const summary = await syncHouseAdsAndPublish(env);
+          return json({ ok: true, ...summary }, 200, origin);
+        } catch (error) {
+          return json({ error: "House-ad sync failed", detail: String(error?.message || error).slice(0, 500) }, 500, origin);
         }
       }
 

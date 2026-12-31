@@ -94,7 +94,7 @@ jobs:
             exit 1
           fi
           curl --fail-with-body --retry 5 --retry-delay 4 --max-time 60 \
-            -X POST "${WORKER_URL}/api/sync-d1" \
+            -X POST "${WORKER_URL}/api/sync-house-ads/internal" \
             -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
             -H "Accept: application/json"
 
