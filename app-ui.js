@@ -1513,8 +1513,10 @@ export function renderAllAgenciesList() {
     return (a.name||'').localeCompare(b.name||'');
   });
   if (!list.length) { el.innerHTML = '<div class="empty-state"><h3>No agencies found</h3><p>Try a different search term.</p></div>'; return; }
-  var middleAt = Math.max(1, Math.ceil(list.length / 2));
-  el.innerHTML = list.map(function(item, index){ return (index === middleAt ? '<div id="house-ad-agencies-middle" class="house-ad-slot" hidden></div>' : '') + hubCard(item); }).join('');
+  el.innerHTML = list.map(function(item, index){
+    var ad = ((index + 1) % 10 === 0) ? '<div class="house-ad-slot house-ad-inline" data-house-ad-placement="agencies" data-house-ad-index="'+Math.floor(index / 10)+'" hidden></div>' : '';
+    return hubCard(item) + ad;
+  }).join('');
   renderHouseAdSlots();
 }
 

@@ -299,6 +299,21 @@ export function renderHouseAdSlots() {
   renderHouseAdSlot('house-ad-candidates-top', 'candidates', 'top');
   renderHouseAdSlot('house-ad-candidates-middle', 'candidates', 'middle');
   renderHouseAdSlot('house-ad-candidates-bottom', 'candidates', 'bottom');
+  renderHouseAdInlineSlots();
+}
+// Directory lists place a fresh house ad after each tenth record. These
+// holders intentionally have no fixed IDs because filtered lists vary in size.
+export function renderHouseAdInlineSlots() {
+  document.querySelectorAll('.house-ad-inline').forEach(function(target) {
+    var placement = target.getAttribute('data-house-ad-placement') || 'directories';
+    var index = Number(target.getAttribute('data-house-ad-index') || 0);
+    var matches = (houseAdsCache || []).filter(function(item) {
+      return houseAdPlacementMatches(item, placement, 'middle') && safeHouseAdUrl(item.image_url) && safeHouseAdUrl(item.target_url);
+    });
+    if (!matches.length) { houseAdSlotClear(target); return; }
+    var ad = matches[index % matches.length];
+    if (target.getAttribute('data-ad-id') !== String(ad.id) || !target.firstChild || target.hidden) mountHouseAd(target, ad);
+  });
 }
 var houseAdsLoadedAt = 0;
 export async function loadHouseAds() {

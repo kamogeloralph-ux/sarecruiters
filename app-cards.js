@@ -377,8 +377,10 @@ export function renderAllEmployersList() {
   });
   if (!list.length) { el.dataset.state = 'empty'; el.innerHTML = '<div class="empty-state"><h3>No employers yet</h3><p>Be the first company to register and post a vacancy.</p></div>'; return; }
   el.dataset.state = 'ready';
-  var middleAt = Math.max(1, Math.ceil(list.length / 2));
-  el.innerHTML = list.map(function(item, index){ return (index === middleAt ? '<div id="house-ad-employers-middle" class="house-ad-slot" hidden></div>' : '') + employerHubCard(item); }).join('');
+  el.innerHTML = list.map(function(item, index){
+    var ad = ((index + 1) % 10 === 0) ? '<div class="house-ad-slot house-ad-inline" data-house-ad-placement="employers" data-house-ad-index="'+Math.floor(index / 10)+'" hidden></div>' : '';
+    return employerHubCard(item) + ad;
+  }).join('');
   renderHouseAdSlots();
 }
 

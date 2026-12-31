@@ -1122,9 +1122,8 @@ export function renderPoolList() {
     listEl.innerHTML = poolCache.length ? '<div class="cv-box-empty">No profiles match those filters.</div>' : '<div class="cv-box-empty"><strong>No CVs in the box yet</strong><span>Be the first to upload a CV.</span></div>';
     return;
   }
-  var middleAt = Math.max(1, Math.ceil(list.length / 2));
   listEl.innerHTML = list.map(function(c, index){
-    var middleAd = index === middleAt ? '<div id="house-ad-candidates-middle" class="house-ad-slot" hidden></div>' : '';
+    var middleAd = ((index + 1) % 10 === 0) ? '<div class="house-ad-slot house-ad-inline" data-house-ad-placement="candidates" data-house-ad-index="'+Math.floor(index / 10)+'" hidden></div>' : '';
     // Public cards show only candidate-written professional information. Contact
     // details and the full CV remain private; the full CV is a paid secure download.
     var role = poolRoleLabel(c);
