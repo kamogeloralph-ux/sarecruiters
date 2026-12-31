@@ -14,6 +14,7 @@ import { getAppSetting, getPublicPoolCandidatesFromWorker, readLocalReports, sub
 import { rememberCvBoxIdentity, verifiedBadge, cvBoxMemberExists, autoClaimCvBoxRegistration } from './app-cards.js';
 import { uploadPoolCvIfAny, uploadPoolPhotoIfAny } from './app-forms.js';
 import { openAccountScreen, showToast, syncPreciseLocationChip } from './app-ui.js';
+import { houseAdInlineSlotMarkup } from './house-ad-rotation.mjs';
 
 
 export function closeSheet(id) {
@@ -1123,16 +1124,16 @@ export function renderPoolList() {
     return;
   }
   listEl.innerHTML = list.map(function(c, index){
-    var middleAd = ((index + 1) % 10 === 0) ? '<div class="house-ad-slot house-ad-inline" data-house-ad-placement="candidates" data-house-ad-index="'+Math.floor(index / 10)+'" hidden></div>' : '';
     // Public cards show only candidate-written professional information. Contact
     // details and the full CV remain private; the full CV is a paid secure download.
     var role = poolRoleLabel(c);
     var avatar = c.photo_url ? '<div class="avatar pool-mini-avatar"><img src="'+escapeHtml(c.photo_url)+'" loading="lazy" decoding="async" alt=""></div>' : '<div class="avatar pool-mini-avatar">'+initials(c.full_name)+'</div>';
-    return middleAd + '<article class="manager-item pool-mini-card" data-candidate-id="'+escapeHtml(c.id)+'" onclick="openPoolCandidateProfileById(this.dataset.candidateId)" tabindex="0" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();openPoolCandidateProfileById(this.dataset.candidateId)}">' +
+    return '<article class="manager-item pool-mini-card" data-candidate-id="'+escapeHtml(c.id)+'" onclick="openPoolCandidateProfileById(this.dataset.candidateId)" tabindex="0" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();openPoolCandidateProfileById(this.dataset.candidateId)}">' +
       poolProfileCoverMarkup(c, false)+'<span class="pool-profile-badge pool-profile-availability"><i></i>'+escapeHtml(poolAvailabilityBadge(c))+'</span><span class="pool-profile-badge pool-profile-seniority">'+escapeHtml(poolSeniority(c))+'</span></div>' +
       '<div class="pool-profile-body"><div class="pool-profile-avatar">'+avatar+'</div><div class="manager-item-title pool-mini-name"><span class="pool-mini-name-text" title="'+escapeHtml(c.full_name||'Candidate')+'">'+escapeHtml(c.full_name||'Candidate')+'</span>'+(c.verified?'<span class="pool-mini-seal">' + verifiedBadge('Screened &amp; Verified') + '</span>':'')+'</div><div class="pool-profile-location"><svg aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg><span>'+escapeHtml(poolFactLocation(c))+'</span></div><h3 class="pool-profile-role">'+escapeHtml(role)+'</h3>'+(poolPublicSummary(c) ? '<p class="pool-profile-summary">'+escapeHtml(poolPublicSummary(c))+'</p>' : '')+'<div class="pool-profile-activity">'+(String(c.availability || '').toLowerCase() === 'immediately' && c.availability_current !== false ? '<strong>Still looking</strong><span> · </span>' : '')+escapeHtml(poolActivityLabel(c))+'</div><div class="pool-profile-chips"><span>'+escapeHtml(c.sector || 'Professional')+'</span><span>'+escapeHtml(poolFactExperience(c))+'</span><span>'+escapeHtml(poolFactAvailability(c))+'</span></div>'+poolSkillsMarkup(c, false)+'' +
-      '</div></article>'
+      '</div></article>' + houseAdInlineSlotMarkup('candidates', index);
   }).join('');
+  if (typeof window.renderHouseAdSlots === 'function') window.renderHouseAdSlots();
 }
 
 // Full candidate contact details are admin-only (see

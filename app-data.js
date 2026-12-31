@@ -10,6 +10,7 @@
  */
 
 import { buildHouseAdCardDocument, buildHouseAdImageDocument, houseAdKind, houseAdLoop, houseAdWithCurtain, watchHouseAdFrame } from './house-ad-html5.js';
+import { houseAdForRotationIndex, nextHouseAdInRotation, orderHouseAdsForRotation } from './house-ad-rotation.mjs';
 import { R2_WORKER_URL, STARTUP_DATA_URL, STATIC_DATA_URL, agenciesCache, branchesCache, dedicatedVacancyCounts, dedicatedVacancyCountsLoaded, dedicatedVacancyNextCursor, dedicatedVacancyPageSize, employerManagerMode, employerManagerPendingToken, employersCache, escapeHtml, generalVacancyCount, generalVacancyCountLoaded, generalVacancyNextCursor, generalVacancyPageSize, initials, isAdmin, managerMode, managerPendingToken, rebuildPublicListingSlugs, set_agenciesCache, set_branchesCache, set_dedicatedVacancyCounts, set_dedicatedVacancyCountsLoaded, set_dedicatedVacancyNextCursor, set_employerManagerPendingToken, set_employersCache, set_generalVacancyCount, set_generalVacancyCountLoaded, set_generalVacancyNextCursor, set_managerPendingToken, set_staticVacanciesCache, set_vacanciesCache, staticDataEnabled, staticVacanciesCache, supabaseClient, trackEvent, vacanciesCache } from './app-core.js';
 import { filterAndRenderCached, verifiedBadge } from './app-cards.js';
 import { getPoolCandidateCount, openPostJobSheet, poolCache, poolCandidateCount, poolLoaded, set_poolCandidateCount } from './app-sheets.js';
@@ -222,18 +223,15 @@ export function renderHouseAdSlot(targetId, placement, slot, avoidId) {
   var state = houseAdSlotState[targetId] || (houseAdSlotState[targetId] = {});
   if (state.timer) { clearTimeout(state.timer); state.timer = 0; }
   if (placement === 'candidates' && (!poolLoaded || !poolCache.length)) { houseAdSlotClear(target); return; }
-  var matches = (houseAdsCache || []).filter(function(item){
+  var matches = orderHouseAdsForRotation((houseAdsCache || []).filter(function(item){
     return houseAdPlacementMatches(item, placement, slot || 'top') && safeHouseAdUrl(item.image_url) && safeHouseAdUrl(item.target_url);
-  });
+  }));
   if (!matches.length) { state.id = ''; houseAdSlotClear(target); return; }
   // Several ads for one slot take turns. Re-renders keep the current ad; only a rotation tick
   // (avoidId) or a first view picks a different one.
   var ad = null;
   if (!avoidId && state.id) ad = matches.filter(function(item){ return item.id === state.id; })[0] || null;
-  if (!ad) {
-    var pool = matches.length > 1 && avoidId ? matches.filter(function(item){ return item.id !== avoidId; }) : matches;
-    ad = pool[Math.floor(Math.random() * pool.length)];
-  }
+  if (!ad) ad = avoidId ? nextHouseAdInRotation(matches, avoidId) : matches[0];
   state.id = ad.id;
   if (target.getAttribute('data-ad-id') === String(ad.id) && target.firstChild && !target.hidden) {
     scheduleHouseAdRotation(targetId, placement, slot, target, matches.length);
@@ -307,11 +305,11 @@ export function renderHouseAdInlineSlots() {
   document.querySelectorAll('.house-ad-inline').forEach(function(target) {
     var placement = target.getAttribute('data-house-ad-placement') || 'directories';
     var index = Number(target.getAttribute('data-house-ad-index') || 0);
-    var matches = (houseAdsCache || []).filter(function(item) {
+    var matches = orderHouseAdsForRotation((houseAdsCache || []).filter(function(item) {
       return houseAdPlacementMatches(item, placement, 'middle') && safeHouseAdUrl(item.image_url) && safeHouseAdUrl(item.target_url);
-    });
+    }));
     if (!matches.length) { houseAdSlotClear(target); return; }
-    var ad = matches[index % matches.length];
+    var ad = houseAdForRotationIndex(matches, index);
     if (target.getAttribute('data-ad-id') !== String(ad.id) || !target.firstChild || target.hidden) mountHouseAd(target, ad);
   });
 }
@@ -506,6 +504,14 @@ export var TRACKS_PUBLIC_BASE_URL = 'https://media.sa-recruiters.co.za';
 export var todayTrack = null;       // {id,title,artist,track_date,file_url,spotify_url}
 export var trackAudio = null;       // <audio> element
 export var trackIsPlaying = false;
+var trackAutoplayAttempted = false;
+
+function setTrackAutoplayHint(message) {
+  var hint = document.getElementById('home-media-track-status');
+  if (!hint) return;
+  hint.textContent = message || '';
+  hint.hidden = !message;
+}
 
 export function todayISO() {
   var d = new Date();
@@ -533,13 +539,14 @@ export async function loadTodayTrack() {
     if (error) { renderTrackEmpty(); return; }
     if (data && data.length > 0) {
       todayTrack = data[0];
-      // Older rows created during the R2 migration may have file_path but no
-      // file_url. Derive the public URL so those tracks remain playable.
-      if (!todayTrack.file_url) {
+      // Older MP3 rows may have a file_path but no file_url. Derive the public
+      // URL for audio tracks, but don't invent an MP3 URL for Spotify-only rows.
+      if (!todayTrack.file_url && (todayTrack.file_path || !todayTrack.spotify_url)) {
         var trackPath = todayTrack.file_path || ('daily-tracks/' + todayTrack.id + '.mp3');
         todayTrack.file_url = TRACKS_PUBLIC_BASE_URL + '/' + trackPath.replace(/^\/+/, '');
       }
       renderTrackReady();
+      attemptTrackAutoplay();
     } else {
       // No track has been published in the current seven-day window.
       todayTrack = null;
@@ -570,6 +577,7 @@ export function renderTrackEmpty() {
   var homeArtist = document.getElementById('home-media-track-artist');
   if (homeTitle) homeTitle.textContent = 'No track today';
   if (homeArtist) homeArtist.textContent = 'Check back tomorrow for a fresh pick';
+  setTrackAutoplayHint('');
   if (homeBtn) { homeBtn.disabled = true; homeBtn.setAttribute('aria-label', 'Play Track of the Day'); }
   if (spotifyBtn) spotifyBtn.hidden = true;
   if (homeSpotifyBtn) homeSpotifyBtn.hidden = true;
@@ -597,13 +605,37 @@ export function renderTrackReady() {
   var homeArtist = document.getElementById('home-media-track-artist');
   if (homeTitle) homeTitle.textContent = todayTrack.title || 'Today\'s track';
   if (homeArtist) homeArtist.textContent = todayTrack.artist || '';
+  setTrackAutoplayHint(todayTrack.file_url ? '' : (todayTrack.spotify_url ? 'Open Spotify to listen to this track.' : ''));
   if (homeBtn) homeBtn.disabled = !todayTrack.file_url;
   if (spotifyBtn) { spotifyBtn.hidden = !todayTrack.spotify_url; if (todayTrack.spotify_url) spotifyBtn.href = todayTrack.spotify_url; }
   if (homeSpotifyBtn) { homeSpotifyBtn.hidden = !todayTrack.spotify_url; if (todayTrack.spotify_url) homeSpotifyBtn.href = todayTrack.spotify_url; }
-  // Keep the media element source-free until explicit play intent. Assigning
-  // src plus load() here eagerly downloads multi-megabyte audio on startup.
   trackAudio = document.getElementById('track-audio');
   renderHomeMediaSection();
+}
+
+function attemptTrackAutoplay() {
+  if (trackAutoplayAttempted || !todayTrack || !todayTrack.file_url) return;
+  var homeScreen = document.getElementById('screen-home');
+  if (homeScreen && !homeScreen.classList.contains('active')) return;
+  trackAudio = document.getElementById('track-audio');
+  if (!trackAudio) return;
+  trackAutoplayAttempted = true;
+  trackAudio.src = todayTrack.file_url;
+  trackAudio.load();
+  var playRequest;
+  try { playRequest = trackAudio.play(); }
+  catch (error) {
+    setTrackAutoplayHint('Autoplay was blocked. Tap play to listen.');
+    return;
+  }
+  if (playRequest && typeof playRequest.then === 'function') {
+    playRequest.then(function() {
+      setTrackAutoplayHint('');
+    }).catch(function() {
+      // Browsers commonly block audible autoplay until the visitor taps play.
+      setTrackAutoplayHint('Autoplay was blocked. Tap play to listen.');
+    });
+  }
 }
 
 export function toggleTrackPlay() {
@@ -662,6 +694,7 @@ export function onTrackEnded() {
 // Update play/pause icon + state on play & pause events
 document.addEventListener('play', function(e){
   if (e.target && e.target.id === 'track-audio') {
+    setTrackAutoplayHint('');
     trackIsPlaying = true;
     var card = document.getElementById('track-card');
     var icon = document.getElementById('track-play-icon');

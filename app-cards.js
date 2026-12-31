@@ -14,6 +14,7 @@ import { branchesFor, fetchVacancyPageFromWorker, isVacancyExpired, renderHouseA
 import { closeSheet } from './app-sheets.js';
 import { homeSourceVacancies, renderHomeFeed, showAllVacancies, showToast, syncPreciseLocationChip } from './app-ui.js';
 import { resolveVacancyProfile } from './app-company-identity.mjs';
+import { houseAdInlineSlotMarkup } from './house-ad-rotation.mjs';
 
 
 // ===== Shared verified badge (one look for every section) =====
@@ -378,8 +379,7 @@ export function renderAllEmployersList() {
   if (!list.length) { el.dataset.state = 'empty'; el.innerHTML = '<div class="empty-state"><h3>No employers yet</h3><p>Be the first company to register and post a vacancy.</p></div>'; return; }
   el.dataset.state = 'ready';
   el.innerHTML = list.map(function(item, index){
-    var ad = ((index + 1) % 10 === 0) ? '<div class="house-ad-slot house-ad-inline" data-house-ad-placement="employers" data-house-ad-index="'+Math.floor(index / 10)+'" hidden></div>' : '';
-    return employerHubCard(item) + ad;
+    return employerHubCard(item) + houseAdInlineSlotMarkup('employers', index);
   }).join('');
   renderHouseAdSlots();
 }

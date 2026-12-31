@@ -16,6 +16,7 @@ import { closeSheet, copyText, getTurnstileResponse, goPool, loadPoolCandidates,
 import { exitManagerMode } from './app-manager.js';
 import { exitEmployerManagerMode } from './app-manager-employer.js';
 import { PROFESSION_GROUPS, professionGroupByKey } from './profession-taxonomy.js';
+import { houseAdInlineSlotMarkup } from './house-ad-rotation.mjs';
 window.saProfessionGroups = PROFESSION_GROUPS;
 
 
@@ -392,7 +393,7 @@ export function renderHomeFeed() {
   target.innerHTML = '<section class="home-media-section" id="home-media-section" aria-labelledby="home-media-title" hidden>' +
       '<div class="home-section-heading home-section-heading--compact"><div><span class="home-section-kicker">Watch &amp; listen</span><h2 id="home-media-title">Media</h2><p>Useful recruitment content and the Track of the Day.</p></div></div>' +
       '<div class="home-media-video-wrap" id="home-media-video-wrap" hidden><iframe id="home-media-video" title="SA Recruiters media video" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe></div>' +
-      '<div class="home-media-track" id="home-media-track" hidden><div class="home-media-track-art" aria-hidden="true">♫</div><div class="home-media-track-copy"><span>Track of the Day</span><strong id="home-media-track-title">Loading…</strong><small id="home-media-track-artist"></small></div><a class="home-media-track-spotify" id="home-media-track-spotify" hidden target="_blank" rel="noopener" aria-label="Open Track of the Day on Spotify" href="">Spotify</a><button type="button" class="home-media-track-play" id="home-media-track-play" disabled onclick="toggleTrackPlay()" aria-label="Play Track of the Day"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button></div>' +
+      '<div class="home-media-track" id="home-media-track" hidden><div class="home-media-track-art" aria-hidden="true">♫</div><div class="home-media-track-copy"><span>Track of the Day</span><strong id="home-media-track-title">Loading…</strong><small id="home-media-track-artist"></small><small id="home-media-track-status" role="status" aria-live="polite" hidden></small></div><a class="home-media-track-spotify" id="home-media-track-spotify" hidden target="_blank" rel="noopener" aria-label="Open Track of the Day on Spotify" href="">Spotify</a><button type="button" class="home-media-track-play" id="home-media-track-play" disabled onclick="toggleTrackPlay()" aria-label="Play Track of the Day"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button></div>' +
       '<audio id="track-audio" preload="none" ontimeupdate="updateTrackProgress()" onended="onTrackEnded()" onloadedmetadata="onTrackLoaded()"></audio>' +
     '</section>' +
     homeVacancySourceMarkup() +
@@ -1514,8 +1515,7 @@ export function renderAllAgenciesList() {
   });
   if (!list.length) { el.innerHTML = '<div class="empty-state"><h3>No agencies found</h3><p>Try a different search term.</p></div>'; return; }
   el.innerHTML = list.map(function(item, index){
-    var ad = ((index + 1) % 10 === 0) ? '<div class="house-ad-slot house-ad-inline" data-house-ad-placement="agencies" data-house-ad-index="'+Math.floor(index / 10)+'" hidden></div>' : '';
-    return hubCard(item) + ad;
+    return hubCard(item) + houseAdInlineSlotMarkup('agencies', index);
   }).join('');
   renderHouseAdSlots();
 }
@@ -1753,14 +1753,15 @@ export function renderGeneralVacancyCards(append) {
     if (generalVacancyDisplayPage > totalPages) set_generalVacancyDisplayPage( totalPages);
     var pageStart = (generalVacancyDisplayPage - 1) * VAC_PAGE_SIZE;
     var pageRows = generalVacancyRows.slice(pageStart, pageStart + VAC_PAGE_SIZE);
-    var cards = pageRows.map(function(v){
+    var cards = pageRows.map(function(v, index){
       var agency = v.agency_id && v.agency_id !== 'general' ? (agenciesCache.find(function(a){ return a.id === v.agency_id; }) || {}) : {};
-      return window.vacancyCard(v, agency, { hideBadges: true });
+      return window.vacancyCard(v, agency, { hideBadges: true }) + houseAdInlineSlotMarkup('vacancies', pageStart + index);
     }).join('');
     el.innerHTML = '<div class="pgroup-label">General Vacancies</div>' + (pageRows.length ? cards : '<div class="empty-state"><h3>Loading vacancies…</h3></div>') + vacPaginationBar(generalVacancyDisplayPage, totalPages, 'goToGeneralVacancyPage');
   }
   if (countLabel) countLabel.textContent = generalVacancyCount ? generalVacancyRows.length + ' of ' + generalVacancyCount + ' loaded' : generalVacancyRows.length + ' loaded';
   if (loadMore) loadMore.style.display = 'none';
+  renderHouseAdSlots();
 }
 export async function goToGeneralVacancyPage(n) {
   if (allVacanciesFolder !== 'general') return;
@@ -1858,11 +1859,12 @@ export function renderDedicatedVacancyCards(append) {
     if (dedicatedVacancyDisplayPage > totalPages) set_dedicatedVacancyDisplayPage( totalPages);
     var pageStart = (dedicatedVacancyDisplayPage - 1) * VAC_PAGE_SIZE;
     var pageRows = dedicatedVacancyRows.slice(pageStart, pageStart + VAC_PAGE_SIZE);
-    var cards = pageRows.map(function(v){ return window.vacancyCard(v, {}, { hideBadges: true }); }).join('');
+    var cards = pageRows.map(function(v, index){ return window.vacancyCard(v, {}, { hideBadges: true }) + houseAdInlineSlotMarkup('vacancies', pageStart + index); }).join('');
     el.innerHTML = '<div class="pgroup-label">' + escapeHtml(folderLabel) + '</div>' + (pageRows.length ? cards : '<div class="empty-state"><h3>Loading vacancies…</h3></div>') + vacPaginationBar(dedicatedVacancyDisplayPage, totalPages, 'goToDedicatedVacancyPage');
   }
   if (countLabel) countLabel.textContent = folderCount ? dedicatedVacancyRows.length + ' of ' + folderCount + ' loaded' : dedicatedVacancyRows.length + ' loaded';
   if (loadMore) loadMore.style.display = 'none';
+  renderHouseAdSlots();
 }
 export async function goToDedicatedVacancyPage(n) {
   var folder = allVacanciesFolder;
@@ -2138,15 +2140,16 @@ export function renderAllVacanciesList() {
       }).join('') + '</div>' +
       '<div class="career-recent-results vacancy-swipe-rail" tabindex="0" aria-label="Recent vacancies, swipe left or right" aria-live="polite">' +
         (vacancyOverviewLoading ? '<div class="empty-state"><p>Loading matching vacancies…</p></div>' :
-          (list.length ? list.slice(0, 12).map(function(v) {
+          (list.length ? list.slice(0, 12).map(function(v, index) {
             var agency = v.agency_id && v.agency_id !== 'general' ? (agenciesCache.find(function(a){ return a.id === v.agency_id; }) || {}) : {};
-            return window.vacancyCard(v, agency, { hideBadges: true });
+            return window.vacancyCard(v, agency, { hideBadges: true }) + houseAdInlineSlotMarkup('vacancies', index);
           }).join('') : '<div class="empty-state"><p>No vacancies match this filter yet.</p></div>')) +
       '</div></section>';
     el.innerHTML = sourceRail + professionRail +
       overviewFilters +
       '<div class="vacancy-browse-heading"><h2>Browse vacancies</h2></div>' +
       categoryRail;
+    renderHouseAdSlots();
     return;
   }
   if (!list.length) {
@@ -2204,15 +2207,22 @@ export function renderAllVacanciesList() {
     return newestB - newestA;
   });
   var sectionTitle = allVacanciesFolder === 'agency' ? 'Agency Vacancies' : allVacanciesFolder === 'general' ? 'General Vacancies' : allVacanciesFolder === 'himalayas' ? 'Himalayas Remote Vacancies' : allVacanciesFolder === 'adzuna' ? 'Adzuna Vacancies' : allVacanciesFolder === 'retail' ? 'Retail Vacancies' : allVacanciesFolder === 'bizcommunity' ? 'Bizcommunity Jobs' : allVacanciesFolder === 'remotive' ? 'Remote jobs' : allVacanciesFolder === 'ats' ? 'ATS Jobs' : 'Vacancies';
-  el.innerHTML = '<div class="pgroup-label">' + sectionTitle + '</div>' + keys.map(function(key){
+  var renderedVacancyIndex = agencyPageStart;
+  var groupedCards = keys.map(function(key){
     var group = groups[key];
     group.items = sortVacancies(group.items);
     var agency = group.agency || {};
     // Plain cards only, no wrapping <section> — matches the flat General
     // Vacancies list exactly, so every folder's cards render identically
     // regardless of source.
-    return group.items.map(function(v){ return window.vacancyCard(v, agency, { hideBadges: true }); }).join('');
-  }).join('') + vacPaginationBar(agencyFolderDisplayPage, agencyTotalPages, 'goToAgencyFolderPage');
+    return group.items.map(function(v){
+      var card = window.vacancyCard(v, agency, { hideBadges: true }) + houseAdInlineSlotMarkup('vacancies', renderedVacancyIndex);
+      renderedVacancyIndex += 1;
+      return card;
+    }).join('');
+  }).join('');
+  el.innerHTML = '<div class="pgroup-label">' + sectionTitle + '</div>' + groupedCards + vacPaginationBar(agencyFolderDisplayPage, agencyTotalPages, 'goToAgencyFolderPage');
+  renderHouseAdSlots();
 }
 export function goToAgencyFolderPage(n) {
   if (allVacanciesFolder !== 'agency') return;

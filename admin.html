@@ -729,7 +729,7 @@ body.admin-shell{background:var(--bg)}
     <div class="field"><label>Button text <span style="font-weight:400;color:var(--text-2)">(optional)</span></label><input id="ha-cta" maxlength="30" placeholder="Learn more"></div>
     <div class="field"><label>Banner image, HTML5 ad or logo URL *</label><input id="ha-image" type="url" placeholder="https://…"><small style="display:block;margin-top:5px;color:var(--text-2)">Image (1200 × 400 px) or an animated HTML5 ad (a .html file; put the size in the file name, e.g. name-1200x400.html). Host it on your own storage or CDN.</small></div>
     <div class="field"><label>Destination URL *</label><input id="ha-target" type="url" placeholder="https://…"></div>
-    <div class="field"><label>Show this ad on</label><div id="ha-screens" class="house-ad-screen-options"><label><input type="checkbox" value="agencies"> Agencies</label><label><input type="checkbox" value="employers"> Employers</label><label><input type="checkbox" value="candidates"> Candidates</label><label><input type="checkbox" value="home"> Home</label><label><input type="checkbox" value="public"> Public SEO pages (all sections &amp; provinces)</label></div></div><div class="pb-row"><div class="field"><label>Ad slot</label><select id="ha-slot"><option value="top">Top</option><option value="middle">Middle</option><option value="bottom">Bottom</option></select></div><div class="field"><label>Display order</label><input id="ha-order" type="number" min="0" step="1" value="0"></div></div>
+    <div class="field"><label>Show this ad on</label><div id="ha-screens" class="house-ad-screen-options"><label><input type="checkbox" value="agencies"> Agencies</label><label><input type="checkbox" value="employers"> Hiring companies</label><label><input type="checkbox" value="candidates"> CV Box profiles</label><label><input type="checkbox" value="vacancies"> Vacancies</label><label><input type="checkbox" value="home"> Home</label><label><input type="checkbox" value="public"> Public SEO pages (all sections &amp; provinces)</label></div></div><div class="pb-row"><div class="field"><label>Ad slot</label><select id="ha-slot"><option value="top">Top</option><option value="middle" selected>Middle (after every 10 items)</option><option value="bottom">Bottom</option></select></div><div class="field"><label>Display order</label><input id="ha-order" type="number" min="0" step="1" value="0"></div></div>
     <div class="pb-row"><div class="field"><label>Starts</label><input id="ha-starts" type="datetime-local"></div><div class="field"><label>Ends (optional)</label><input id="ha-ends" type="datetime-local"></div></div>
     <div class="sheet-actions"><button class="btn secondary" onclick="closeSheet('house-ad-overlay')">Cancel</button><button class="btn" onclick="saveHouseAd()">Save ad</button></div>
   </div>
@@ -2310,9 +2310,9 @@ function openHouseAdSheet(id){
   document.getElementById('ha-format').value=ad&&ad.ad_format==='card'?'card':'auto';
   document.getElementById('ha-details').value=ad?ad.ad_details||'':'';
   document.getElementById('ha-cta').value=ad?ad.cta_text||'':'';
-  var screens = ad && Array.isArray(ad.target_screens) && ad.target_screens.length ? ad.target_screens : ['agencies','employers','candidates','home','public'];
+  var screens = ad && Array.isArray(ad.target_screens) && ad.target_screens.length ? ad.target_screens : ['agencies','employers','candidates','vacancies','home','public'];
   document.querySelectorAll('#ha-screens input').forEach(function(input){ input.checked = screens.indexOf(input.value) !== -1; });
-  document.getElementById('ha-slot').value=ad?ad.ad_slot||'top':'top';
+  document.getElementById('ha-slot').value=ad?ad.ad_slot||'middle':'middle';
   document.getElementById('ha-order').value=ad?ad.sort_order||0:0;
   document.getElementById('ha-starts').value=ad?houseAdDateToInput(ad.starts_at):houseAdDateToInput(new Date().toISOString());
   document.getElementById('ha-ends').value=ad?houseAdDateToInput(ad.ends_at):'';
